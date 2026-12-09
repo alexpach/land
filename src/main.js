@@ -3,11 +3,16 @@ import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import GUI from 'lil-gui';
 import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
 import { AudioController } from './audio/AudioController.js';
+import { GameLogger } from './game/GameLogger.js';
 
 console.log("Land Game Starting...");
 
 // Scene Setup
 const scene = new THREE.Scene();
+
+// Logging
+const gameLogger = new GameLogger();
+
 // scene.background = new THREE.Color(0x111111); // Removed for Starfield
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
@@ -464,9 +469,10 @@ window.addEventListener('touchmove', onTouchMove, { passive: false });
 window.addEventListener('touchend', onTouchEnd);
 
 function toggleVertexSelection(index) {
-    if (gameState.isInputLocked) return; // Prevent moves if locked
-
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
+
+    // Prevent moves if locked, UNLESS it's the AI playing
+    if (gameState.isInputLocked && currentPlayer.type !== 'ai') return;
 
     // If already owned
     if (vertexOwners.has(index)) {
@@ -497,6 +503,10 @@ function toggleVertexSelection(index) {
             // Undo move
             vertexOwners.delete(index);
             gameState.pucksPlacedInTurn.delete(index);
+
+            // Log Undo
+            gameLogger.log(currentPlayer, 'UNDO', index);
+            updateLogUI();
 
             // Reset color (Gray)
             const defaultColor = new THREE.Color(0x888888);
@@ -555,6 +565,10 @@ function toggleVertexSelection(index) {
 
                 vertexInstancedMesh.instanceColor.needsUpdate = true;
 
+                // Log Takeover
+                gameLogger.log(currentPlayer, 'TAKEOVER', index, { victimId: ownerId });
+                updateLogUI();
+
                 // Check turn switch
                 if (gameState.movesInTurn >= gameState.maxMovesPerTurn) {
                     switchTurn();
@@ -587,12 +601,18 @@ function toggleVertexSelection(index) {
 
     vertexInstancedMesh.instanceColor.needsUpdate = true;
 
+    // Log Place
+    gameLogger.log(currentPlayer, 'PLACE', index);
+    updateLogUI();
+
+
     // Check for captures IMMEDIATELY (before turn switch)
     gameState.animationDelay = 0; // Reset delay
     checkHexagons();
 
     if (gameState.movesInTurn >= gameState.maxMovesPerTurn) {
         if (gameState.animationDelay > 0) {
+            gameState.isInputLocked = true; // Lock input immediately
             setTimeout(switchTurn, gameState.animationDelay);
         } else {
             switchTurn();
@@ -603,29 +623,234 @@ function toggleVertexSelection(index) {
 }
 
 function switchTurn() {
+    if (gameState.isGameOver) return; // Stop if game is over
+
     // Lock Input
     gameState.isInputLocked = true;
 
     // Reset moves
     gameState.movesInTurn = 0;
+    gameState.maxMovesPerTurn = gameState.defaultMaxMovesPerTurn; // Reset bonus turns
     gameState.pucksPlacedInTurn.clear();
 
     // Next player
     gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.players.length;
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
 
-    console.log(`Turn switched to ${currentPlayer.name}`);
-
     // Show Banner
     showTurnBanner(`${currentPlayer.name}'s Turn`, currentPlayer.color);
 
+    // Log Turn Switch
+    gameLogger.incrementTurn();
+    gameLogger.log(currentPlayer, 'TURN_START');
+    updateLogUI();
+
     // Unlock Input after banner (1.2 seconds)
     setTimeout(() => {
-        if (gameState) gameState.isInputLocked = false;
+        if (gameState && !gameState.isGameOver) {
+            gameState.isInputLocked = false;
+
+            // Check if AI
+            if (currentPlayer.type === 'ai') {
+                handleAITurn(currentPlayer);
+            }
+        }
     }, 1200);
 
     updateTurnUI();
     rotateCameraToPlayer(currentPlayer);
+}
+
+async function handleAITurn(player) {
+    console.log(`AI ${player.name} is thinking...`);
+    gameState.isInputLocked = true; // Lock input during AI turn
+
+    // Use while loop to check dynamic maxMovesPerTurn (e.g., from bonus moves)
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const vertices = connectivity.vertices;
+    const faces = connectivity.faces;
+
+    let safetyCounter = 0;
+    while (gameState.movesInTurn < gameState.maxMovesPerTurn) {
+        safetyCounter++;
+        if (safetyCounter > 20) {
+            console.warn("AI Loop Safety Break!");
+            switchTurn(); // Force turn end
+            break;
+        }
+
+        // Initial thought delay removed, we wait after targeting now
+        // But let's keep a tiny safety/think delay just in case of fast loops or no moves (100ms)
+        await new Promise(r => setTimeout(r, 100));
+
+        if (!gameState) return; // Game might have ended
+        if (gameState.currentPlayerIndex !== player.id) return; // Turn might have ended forcefully
+
+        let targetIndex = -1;
+
+        if (player.difficulty === 'easy') {
+            // Random valid move
+            const available = [];
+            for (let v = 0; v < vertices.length; v++) {
+                if (!vertexOwners.has(v)) {
+                    available.push(v);
+                }
+            }
+            if (available.length > 0) {
+                targetIndex = available[Math.floor(Math.random() * available.length)];
+            }
+        } else if (player.difficulty === 'medium') {
+            // Try to capture adjacent to own territory, else random
+            const myVertices = [];
+            vertexOwners.forEach((owner, vIdx) => {
+                if (owner === player.id) myVertices.push(vIdx);
+            });
+
+            const candidates = new Set();
+            myVertices.forEach(vIdx => {
+                // Find neighbors
+                // Note: We don't have a direct vertex-neighbor graph easily accessible here without traversing faces
+                // Let's use a simpler approach: check all available vertices and see if they share a face with owned vertices
+                // Actually, let's just pick random for now for medium too, but maybe filter for proximity if possible.
+                // Better: Iterate all faces. If a face has some of my vertices but not all, pick a free vertex in that face.
+            });
+
+            // Simple Medium: Pick a vertex that is part of a face we partially own
+            const goodCandidates = [];
+            for (let f = 0; f < faces.length; f++) {
+                const face = faces[f];
+                let myCount = 0;
+                let freeIndices = [];
+                face.indices.forEach(vIdx => {
+                    if (vertexOwners.get(vIdx) === player.id) myCount++;
+                    else if (!vertexOwners.has(vIdx)) freeIndices.push(vIdx);
+                });
+
+                if (myCount > 0 && freeIndices.length > 0) {
+                    goodCandidates.push(...freeIndices);
+                }
+            }
+
+            if (goodCandidates.length > 0) {
+                targetIndex = goodCandidates[Math.floor(Math.random() * goodCandidates.length)];
+            } else {
+                // Fallback to random
+                const available = [];
+                for (let v = 0; v < vertices.length; v++) {
+                    if (!vertexOwners.has(v)) {
+                        available.push(v);
+                    }
+                }
+                if (available.length > 0) {
+                    targetIndex = available[Math.floor(Math.random() * available.length)];
+                }
+            }
+        } else {
+            // Hard: Prioritize closing faces (capturing land)
+            // Find faces with only 1 missing vertex
+            const bestCandidates = [];
+            for (let f = 0; f < faces.length; f++) {
+                const face = faces[f];
+                let myCount = 0;
+                let freeIndices = [];
+                face.indices.forEach(vIdx => {
+                    if (vertexOwners.get(vIdx) === player.id) myCount++;
+                    else if (!vertexOwners.has(vIdx)) freeIndices.push(vIdx);
+                });
+
+                // If we need just 1 more to capture (assuming we own the rest or they are walls? No, capture logic is complex)
+                // Simplified: If we own (total - 1) vertices, take the last one.
+                if (freeIndices.length === 1 && myCount === face.indices.length - 1) {
+                    bestCandidates.push(freeIndices[0]);
+                }
+            }
+
+            if (bestCandidates.length > 0) {
+                targetIndex = bestCandidates[Math.floor(Math.random() * bestCandidates.length)];
+            } else {
+                // Fallback to Medium logic
+                const goodCandidates = [];
+                for (let f = 0; f < faces.length; f++) {
+                    const face = faces[f];
+                    let myCount = 0;
+                    let freeIndices = [];
+                    face.indices.forEach(vIdx => {
+                        if (vertexOwners.get(vIdx) === player.id) myCount++;
+                        else if (!vertexOwners.has(vIdx)) freeIndices.push(vIdx);
+                    });
+
+                    if (myCount > 0 && freeIndices.length > 0) {
+                        goodCandidates.push(...freeIndices);
+                    }
+                }
+
+                if (goodCandidates.length > 0) {
+                    targetIndex = goodCandidates[Math.floor(Math.random() * goodCandidates.length)];
+                } else {
+                    // Fallback to random
+                    const available = [];
+                    for (let v = 0; v < vertices.length; v++) {
+                        if (!vertexOwners.has(v)) {
+                            available.push(v);
+                        }
+                    }
+                    if (available.length > 0) {
+                        targetIndex = available[Math.floor(Math.random() * available.length)];
+                    }
+                }
+            }
+        }
+
+        if (targetIndex === -1 && vertexOwners.size === vertices.length) {
+            // Board is full, but game is still on. Look for Critical Takeovers.
+            // (Steal a vulnerable puck to complete a land)
+
+            // Iterate faces partially owned by us
+            for (let f = 0; f < faces.length; f++) {
+                const face = faces[f];
+                let myCount = 0;
+                let opponentIndices = [];
+
+                face.indices.forEach(vIdx => {
+                    if (vertexOwners.get(vIdx) === player.id) myCount++;
+                    else opponentIndices.push(vIdx);
+                });
+
+                // If we own N-1, and the last one is vulnerable
+                if (myCount === face.indices.length - 1 && opponentIndices.length === 1) {
+                    const victimVIdx = opponentIndices[0];
+                    const victimId = vertexOwners.get(victimVIdx);
+
+                    if (!isPuckProtected(victimVIdx, victimId)) {
+                        targetIndex = victimVIdx;
+                        console.log(`AI found Critical Takeover at ${targetIndex}`);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (targetIndex !== -1) {
+            rotateToVertex(targetIndex); // Focus camera on move
+
+            // Wait for rotation to complete and for user to see the spot (reduced to 500ms)
+            await new Promise(r => setTimeout(r, 500));
+            if (!gameState) return;
+
+            toggleVertexSelection(targetIndex);
+
+            // Short pause after placement before next thought (200ms)
+            await new Promise(r => setTimeout(r, 200));
+        } else {
+            console.log("AI has no valid moves!");
+            switchTurn(); // Force turn end to prevent freeze
+            break;
+        }
+    }
+
+    // Turn will switch automatically when moves run out in toggleVertexSelection
+    // But wait, toggleVertexSelection calls switchTurn if movesInTurn >= maxMovesPerTurn
+    // So we don't need to call it here.
 }
 
 // ... (omitted code) ...
@@ -635,6 +860,26 @@ function switchTurn() {
 // Camera Rotation Logic
 let cameraTargetPosition = null;
 let isAnimatingCamera = false;
+
+function rotateToVertex(vertexIndex) {
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    if (!connectivity) return;
+    const v = connectivity.vertices[vertexIndex];
+    if (v) {
+        // Stop auto-rotation so the target doesn't move away
+        isAutoRotating = false;
+        if (interactionTimeout) clearTimeout(interactionTimeout);
+
+        // Convert local vertex position to world position
+        // This accounts for the rotation of gameGroup/goldbergMesh
+        const worldV = v.clone().applyMatrix4(goldbergMesh.matrixWorld);
+
+        const currentDist = camera.position.length();
+        // Move camera to align with the vertex's world position
+        cameraTargetPosition = worldV.normalize().multiplyScalar(currentDist);
+        isAnimatingCamera = true;
+    }
+}
 
 function rotateCameraToPlayer(player) {
     const connectivity = goldbergMesh.geometry.userData.connectivity;
@@ -824,6 +1069,17 @@ function captureTerritory(playerId) {
                         }
                     });
 
+                    // Log Capture
+                    // We only log the capture of the face (land) to avoid spamming for every vertex
+                    // Or we could log "Captured Territory" with stats
+                    const capturedDetails = {
+                        tileId: faceIdx,
+                        vertexCount: face.indices.length,
+                        type: face.type
+                    };
+                    gameLogger.log(gameState.players[playerId], 'CAPTURE_LAND', null, capturedDetails);
+                    updateLogUI();
+
                     // Check Mystery Box (AFTER capturing vertices, so Bomb can remove them if triggered)
                     if (face.type === 'pentagon' && mysteryBoxData.has(faceIdx)) {
                         const instanceId = mysteryBoxData.get(faceIdx);
@@ -845,11 +1101,31 @@ function captureTerritory(playerId) {
         }
     });
 
-    // Check Win Condition (All Pucks Claimed)
+    // Check Win Condition (All Pucks Claimed OR All Tiles Claimed)
     const totalVertices = goldbergMesh.geometry.userData.connectivity.vertices.length;
-    if (vertexOwners.size === totalVertices) {
+
+    const allVerticesClaimed = vertexOwners.size === totalVertices;
+    const allFacesClaimed = faceOwners.size === totalFaces;
+
+    let isGameOver = false;
+
+    if (allFacesClaimed) {
+        isGameOver = true;
+    } else if (allVerticesClaimed) {
+        // If board is full, game is over UNLESS a player can steal a puck to complete a land
+        if (canAnyPlayerCompleteLand()) {
+            console.log("Game continuing: Critical Takeover possible!");
+            isGameOver = false;
+        } else {
+            isGameOver = true;
+        }
+    }
+
+    if (isGameOver) {
         // Game Over - Check Scores
         let maxScore = -1;
+        let winnerId = -1;
+
         let winners = [];
 
         gameState.scores.forEach((score, idx) => {
@@ -873,7 +1149,69 @@ function captureTerritory(playerId) {
     updateTurnUI();
 }
 
+function isPuckProtected(vIdx, ownerId) {
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const faces = connectivity.faces;
+
+    for (let i = 0; i < faces.length; i++) {
+        const face = faces[i];
+        if (face.indices.includes(vIdx)) {
+            if (faceOwners.get(i) === ownerId) {
+                return true; // Protected by this land
+            }
+        }
+    }
+    return false;
+}
+
+function canAnyPlayerCompleteLand() {
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const faces = connectivity.faces;
+
+    // Iterate all unowned faces
+    for (let fIdx = 0; fIdx < faces.length; fIdx++) {
+        if (faceOwners.has(fIdx)) continue;
+
+        const face = faces[fIdx];
+        // Count owners
+        const owners = new Map(); // PlayerId -> Count
+
+        face.indices.forEach(vIdx => {
+            if (vertexOwners.has(vIdx)) {
+                const owner = vertexOwners.get(vIdx);
+                owners.set(owner, (owners.get(owner) || 0) + 1);
+            }
+        });
+
+        // Use loop to check if any player has N-1
+        for (const [playerId, count] of owners) {
+            if (count === face.indices.length - 1) {
+                // Candidate Found! playerId owns almost all.
+                // Find the missing one (owned by someone else)
+                const missingVIdx = face.indices.find(v => vertexOwners.get(v) !== playerId);
+
+                // If missingVIdx is missing (undefined), it means it's empty? 
+                // But we only call this if allVerticesClaimed is true.
+                // So verify it exists.
+                if (missingVIdx !== undefined && vertexOwners.has(missingVIdx)) {
+                    const victimId = vertexOwners.get(missingVIdx);
+
+                    // Check if Victim is Vulnerable
+                    if (!isPuckProtected(missingVIdx, victimId)) {
+                        return true; // Game Continues!
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
 function gameOver(winnerId, tiePlayers = []) {
+    if (gameState.isGameOver) return; // Prevent multiple calls
+    gameState.isGameOver = true;
+    gameState.isInputLocked = true; // Lock everything
+
     // Create Game Over Screen
     let screen = document.getElementById('game-over-screen');
     if (!screen) {
@@ -884,16 +1222,16 @@ function gameOver(winnerId, tiePlayers = []) {
         screen.style.left = '0';
         screen.style.width = '100%';
         screen.style.height = '100%';
-        screen.style.background = 'rgba(0,0,0,0.3)'; // More transparent
+        screen.style.background = 'transparent'; // Transparent to show map
         screen.style.display = 'flex';
         screen.style.flexDirection = 'column';
         screen.style.alignItems = 'center';
-        screen.style.justifyContent = 'space-between'; // Space out top/bottom
+        screen.style.justifyContent = 'flex-end'; // Move to bottom
         screen.style.zIndex = '3000';
         screen.style.fontFamily = "'Press Start 2P', cursive";
         screen.style.color = 'white';
         screen.style.pointerEvents = 'none'; // Allow clicking through to map
-        screen.style.padding = '40px 0'; // Add padding
+        screen.style.padding = '0 0 40px 0'; // Padding at bottom
         document.body.appendChild(screen);
     }
 
@@ -901,21 +1239,34 @@ function gameOver(winnerId, tiePlayers = []) {
 
     if (winnerId !== -1) {
         const winner = gameState.players[winnerId];
-        content = `
-            <div style="pointer-events: auto; text-align: center; background: rgba(0,0,0,0.7); padding: 20px; border-radius: 10px; border: 2px solid white;">
-                <h1 style="color: #${winner.color.getHexString()}; text-shadow: 4px 4px 0px black; font-size: 32px; margin: 0;">
-                    ${winner.name} WINS!
-                </h1>
-                <div style="margin-top: 10px; font-size: 16px;">
-                    Score: ${gameState.scores[winnerId]}
+        if (winner) {
+            content = `
+                <div style="pointer-events: auto; text-align: center; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 10px; border: 2px solid white; margin-bottom: 20px;">
+                    <h1 style="color: #${winner.color.getHexString()}; text-shadow: 4px 4px 0px black; font-size: 32px; margin: 0;">
+                        ${winner.name} WINS!
+                    </h1>
+                    <div style="margin-top: 10px; font-size: 16px;">
+                        Score: ${gameState.scores[winnerId]}
+                    </div>
                 </div>
-            </div>
-        `;
+            `;
+        } else {
+            content = `
+                <div style="pointer-events: auto; text-align: center; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 10px; border: 2px solid white; margin-bottom: 20px;">
+                    <h1 style="color: white; text-shadow: 4px 4px 0px black; font-size: 32px; margin: 0;">
+                        PLAYER ${winnerId + 1} WINS!
+                    </h1>
+                    <div style="margin-top: 10px; font-size: 16px;">
+                        Score: ${gameState.scores[winnerId]}
+                    </div>
+                </div>
+            `;
+        }
     } else {
         // Tie
-        const names = tiePlayers.map(id => gameState.players[id].name).join(' & ');
+        const names = tiePlayers.map(id => gameState.players[id] ? gameState.players[id].name : `P${id + 1}`).join(' & ');
         content = `
-            <div style="pointer-events: auto; text-align: center; background: rgba(0,0,0,0.7); padding: 20px; border-radius: 10px; border: 2px solid white;">
+            <div style="pointer-events: auto; text-align: center; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 10px; border: 2px solid white; margin-bottom: 20px;">
                 <h1 style="color: #ffffff; text-shadow: 4px 4px 0px black; font-size: 32px; margin: 0;">
                     IT'S A TIE!
                 </h1>
@@ -948,7 +1299,17 @@ function gameOver(winnerId, tiePlayers = []) {
     document.getElementById('restart-btn').addEventListener('click', () => {
         location.reload();
     });
+
+
+    // Log Game Over
+    gameLogger.log(null, 'GAME_OVER', null, {
+        winner: winnerId,
+        ties: tiePlayers,
+        scores: gameState.scores
+    });
+    updateLogUI();
 }
+
 
 function openMysteryBox(playerId, faceIdx, instanceId) {
     // Hide the box
@@ -968,24 +1329,21 @@ function openMysteryBox(playerId, faceIdx, instanceId) {
 
     // Random Reward
     const rand = Math.random();
-    let message = "";
-    let color = "#FFD700"; // Gold
-    let isBomb = false;
+    let message = '';
+    let color = '#FFFF00';
+    let type = '';
+
+    const currentPlayer = gameState.players[playerId];
 
     if (rand < 0.25) {
-        gameState.movesInTurn -= 1;
-        message = "+1 MOVE!";
-    } else if (rand < 0.50) {
-        gameState.movesInTurn -= 2;
-        message = "+2 MOVES!";
-    } else if (rand < 0.75) {
-        gameState.movesInTurn -= 3;
-        message = "+3 MOVES!";
-    } else {
         // BOMB!
-        isBomb = true;
-        color = "#FF0000"; // Red
-        message = "BOMB!";
+        message = 'BOMB!';
+        color = '#FF0000';
+        type = 'BOMB';
+
+        // Log BOMB
+        gameLogger.log(currentPlayer, 'BOMB_TRIGGERED', faceIdx);
+        updateLogUI();
 
         // Set Delay for Turn Switch
         gameState.animationDelay = 5000; // 5 seconds
@@ -1053,12 +1411,26 @@ function openMysteryBox(playerId, faceIdx, instanceId) {
 
         // 3. Explosion FX (Mushroom Cloud)
         createMushroomCloud(centroid);
+    } else {
+        // BONUS!
+        const bonusMoves = Math.floor(Math.random() * 3) + 1; // 1, 2, or 3
+        message = `+${bonusMoves} TURNS!`;
+        color = '#00FF00'; // Green
+        type = 'BONUS';
+
+        gameState.maxMovesPerTurn += bonusMoves;
     }
 
     // Floating Text (Projected to Screen)
     showFloatingText(message, color, centroid);
 
     updateTurnUI();
+
+    // Log Mystery Box Result if not Bomb (Bombs are logged above)
+    if (type !== 'BOMB') {
+        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: type, message: message });
+        updateLogUI();
+    }
 }
 
 function createFlyingPuck(vIdx, position) {
@@ -1326,7 +1698,11 @@ function showTurnBanner(text, color) {
     }
 
     banner.innerText = text;
-    banner.style.color = `#${color.getHexString()}`;
+    if (color) {
+        banner.style.color = `#${color.getHexString()}`;
+    } else {
+        banner.style.color = 'white';
+    }
     banner.style.opacity = '1';
 
     // Hide after 1.2 seconds
@@ -1345,25 +1721,47 @@ function updateTurnUI() {
 
     if (!gameState || !gameState.players) return;
 
+    if (gameState.currentPlayerIndex < 0 || gameState.currentPlayerIndex >= gameState.players.length) return;
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
+    if (!currentPlayer) return;
 
-    // Calculate Win Threshold
-    let winThreshold = 0;
+    // Calculate Stats
+    let tilesLeft = 0;
     if (typeof goldbergMesh !== 'undefined' && goldbergMesh && goldbergMesh.geometry) {
         const connectivity = goldbergMesh.geometry.userData.connectivity;
-        const totalFaces = connectivity ? connectivity.faces.length : 0;
-        winThreshold = Math.floor(totalFaces / gameState.players.length) + 1;
+        const faces = connectivity.faces;
+        // Count unowned faces that have at least one empty vertex
+        for (let i = 0; i < faces.length; i++) {
+            if (!faceOwners.has(i)) {
+                // Check if any vertex is free
+                const face = faces[i];
+                let hasFreeVertex = false;
+                for (let j = 0; j < face.indices.length; j++) {
+                    if (!vertexOwners.has(face.indices[j])) {
+                        hasFreeVertex = true;
+                        break;
+                    }
+                }
+                if (hasFreeVertex) {
+                    tilesLeft++;
+                }
+            }
+        }
     }
+
+    const movesLeft = gameState.maxMovesPerTurn - gameState.movesInTurn;
 
     let scoresHtml = '';
     gameState.players.forEach((p, idx) => {
-        scoresHtml += `<div style="color:#${p.color.getHexString()}">${p.name}: ${gameState.scores[idx]}</div>`;
+        if (p) {
+            scoresHtml += `<div style="color:#${p.color.getHexString()}">${p.name}: ${gameState.scores[idx]}</div>`;
+        }
     });
 
     ui.innerHTML = `
         <div>Turn: <span style="color:#${currentPlayer.color.getHexString()}">${currentPlayer.name}</span></div>
-        <div>Moves: ${gameState.movesInTurn} / ${gameState.maxMovesPerTurn}</div>
-        <div style="margin-top: 10px; color: #ffcc00;">To Win: ${winThreshold} Tiles</div>
+        <div>Moves left: ${movesLeft}</div>
+        <div style="margin-top: 10px; color: #ffcc00;">Tiles left: ${tilesLeft}</div>
         <br>
         <div>Scores:</div>
         ${scoresHtml}
@@ -1401,56 +1799,301 @@ const startBtn = document.getElementById('start-btn');
 const defaultColors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'];
 let numPlayers = 2;
 
+const playerConfigs = []; // Store player configs globally
+const colorPalette = [
+    '#FF3333', '#33FF33', '#3333FF', '#FFFF33',
+    '#33FFFF', '#FF33FF', '#FF8800', '#8833FF',
+    '#CCFF00', '#FF88CC', '#00CCAA', '#DDAAFF',
+    '#AA6644', '#AAFFDD', '#FFBB88', '#FFFFFF'
+];
+
+// Initialize default configs
+function initPlayerConfigs() {
+    playerConfigs.length = 0;
+    for (let i = 0; i < numPlayers; i++) {
+        // Default P2 to AI-Hard
+        if (i === 1) {
+            playerConfigs.push({
+                color: defaultColors[i] || colorPalette[i % colorPalette.length],
+                type: 'ai',
+                difficulty: 'hard'
+            });
+        } else {
+            playerConfigs.push({
+                color: defaultColors[i] || colorPalette[i % colorPalette.length],
+                type: 'human',
+                difficulty: null
+            });
+        }
+    }
+}
+
 function updateColorPickers() {
     colorContainer.innerHTML = '';
 
-    // Render Players
-    for (let i = 0; i < numPlayers; i++) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'color-picker-wrapper';
-
-        const label = document.createElement('span');
-        label.innerText = `P${i + 1}`;
-        label.style.fontSize = '12px';
-
-        const input = document.createElement('input');
-        input.type = 'color';
-        input.value = defaultColors[i] || '#ffffff';
-        input.id = `color-p${i}`;
-
-        wrapper.appendChild(input);
-        wrapper.appendChild(label);
-        colorContainer.appendChild(wrapper);
+    // Ensure configs match numPlayers
+    if (playerConfigs.length < numPlayers) {
+        for (let i = playerConfigs.length; i < numPlayers; i++) {
+            playerConfigs.push({
+                color: colorPalette[i % colorPalette.length],
+                type: 'human',
+                difficulty: null
+            });
+        }
+    } else if (playerConfigs.length > numPlayers) {
+        playerConfigs.length = numPlayers;
     }
 
+    // Main Container (Flex)
+    const container = document.createElement('div');
+    container.style.display = 'flex';
+    container.style.flexWrap = 'wrap';
+    container.style.gap = '10px';
+    container.style.justifyContent = 'center'; // Center the whole block
+    container.style.alignItems = 'center';
+    container.style.width = '100%';
+    container.style.marginBottom = '20px';
+
+    const boxSize = '44px'; // Size for both tiles and buttons
+
+    // Render Tiles
+    playerConfigs.forEach((config, i) => {
+        const tile = document.createElement('div');
+        tile.className = 'player-tile';
+        tile.style.width = boxSize;
+        tile.style.height = boxSize;
+        tile.style.boxSizing = 'border-box'; // Ensure border doesn't add to size
+        tile.style.backgroundColor = config.color;
+        tile.style.borderRadius = '5px';
+        tile.style.display = 'flex';
+        tile.style.flexDirection = 'column';
+        tile.style.alignItems = 'center';
+        tile.style.justifyContent = 'center';
+        tile.style.cursor = 'pointer';
+        tile.style.border = '2px solid white';
+        tile.style.boxShadow = '2px 2px 4px rgba(0,0,0,0.5)';
+        tile.style.position = 'relative';
+
+        // Player Name (or Number)
+        const name = document.createElement('span');
+        name.innerText = `P${i + 1}`;
+        name.style.fontFamily = "'Press Start 2P', cursive";
+        name.style.fontSize = '8px';
+        name.style.color = 'white';
+        name.style.textShadow = '1px 1px 0 #000';
+        name.style.pointerEvents = 'none';
+        tile.appendChild(name);
+
+        // AI Label
+        if (config.type === 'ai') {
+            const aiLabel = document.createElement('span');
+            aiLabel.innerText = 'AI';
+            aiLabel.style.fontFamily = "'Press Start 2P', cursive";
+            aiLabel.style.fontSize = '6px';
+            aiLabel.style.color = '#ffcc00';
+            aiLabel.style.textShadow = '1px 1px 0 #000';
+            aiLabel.style.position = 'absolute';
+            aiLabel.style.bottom = '2px';
+            aiLabel.style.pointerEvents = 'none';
+            tile.appendChild(aiLabel);
+        }
+
+        tile.onclick = () => openPlayerSettings(i);
+        container.appendChild(tile);
+    });
+
     // Add [+] Button
-    if (numPlayers < 4) {
+    if (numPlayers < 8) {
         const addBtn = document.createElement('button');
-        addBtn.className = 'icon-btn';
         addBtn.innerText = '+';
-        addBtn.title = "Add Player";
+        addBtn.className = 'nes-btn is-primary'; // Attempt to match style if exists, or custom
+        // Custom style to match tiles
+        addBtn.style.width = boxSize;
+        addBtn.style.height = boxSize;
+        addBtn.style.boxSizing = 'border-box'; // Ensure border doesn't add to size
+        addBtn.style.padding = '0';
+        addBtn.style.display = 'flex';
+        addBtn.style.alignItems = 'center';
+        addBtn.style.justifyContent = 'center';
+        addBtn.style.fontFamily = "'Press Start 2P', cursive";
+        addBtn.style.fontSize = '16px';
+        addBtn.style.cursor = 'pointer';
+        addBtn.style.backgroundColor = '#444';
+        addBtn.style.color = '#fff';
+        addBtn.style.border = '2px solid white';
+        addBtn.style.borderRadius = '5px';
+        addBtn.style.boxShadow = '2px 2px 4px rgba(0,0,0,0.5)';
+
         addBtn.onclick = () => {
             numPlayers++;
             updateColorPickers();
         };
-        colorContainer.appendChild(addBtn);
+        container.appendChild(addBtn);
     }
 
     // Add [-] Button (if > 2)
     if (numPlayers > 2) {
         const removeBtn = document.createElement('button');
-        removeBtn.className = 'icon-btn';
         removeBtn.innerText = '-';
-        removeBtn.title = "Remove Player";
+        // Custom style to match tiles
+        removeBtn.style.width = boxSize;
+        removeBtn.style.height = boxSize;
+        removeBtn.style.boxSizing = 'border-box'; // Ensure border doesn't add to size
+        removeBtn.style.padding = '0';
+        removeBtn.style.display = 'flex';
+        removeBtn.style.alignItems = 'center';
+        removeBtn.style.justifyContent = 'center';
+        removeBtn.style.fontFamily = "'Press Start 2P', cursive";
+        removeBtn.style.fontSize = '16px';
+        removeBtn.style.cursor = 'pointer';
+        removeBtn.style.backgroundColor = '#444';
+        removeBtn.style.color = '#fff';
+        removeBtn.style.border = '2px solid white';
+        removeBtn.style.borderRadius = '5px';
+        removeBtn.style.boxShadow = '2px 2px 4px rgba(0,0,0,0.5)';
+
         removeBtn.onclick = () => {
             numPlayers--;
             updateColorPickers();
         };
-        colorContainer.appendChild(removeBtn);
+        container.appendChild(removeBtn);
     }
+
+    colorContainer.appendChild(container);
 }
 
-updateColorPickers(); // Init
+function openPlayerSettings(playerIndex) {
+    const config = playerConfigs[playerIndex];
+
+    // Create Modal
+    const modal = document.createElement('div');
+    modal.style.position = 'fixed';
+    modal.style.top = '0';
+    modal.style.left = '0';
+    modal.style.width = '100%';
+    modal.style.height = '100%';
+    modal.style.background = 'rgba(0,0,0,0.8)';
+    modal.style.display = 'flex';
+    modal.style.alignItems = 'center';
+    modal.style.justifyContent = 'center';
+    modal.style.zIndex = '4000';
+
+    const content = document.createElement('div');
+    content.style.background = '#222';
+    content.style.padding = '20px';
+    content.style.borderRadius = '10px';
+    content.style.border = '2px solid white';
+    content.style.width = '300px';
+    content.style.textAlign = 'center';
+    content.style.fontFamily = "'Press Start 2P', cursive";
+    content.style.color = 'white';
+
+    // Color Picker
+    const colorLabel = document.createElement('div');
+    colorLabel.innerText = "Select Color:";
+    colorLabel.style.marginBottom = '10px';
+    colorLabel.style.fontSize = '12px';
+    content.appendChild(colorLabel);
+
+    const colorGrid = document.createElement('div');
+    colorGrid.style.display = 'grid';
+    colorGrid.style.gridTemplateColumns = 'repeat(4, 1fr)';
+    colorGrid.style.gap = '5px';
+    colorGrid.style.marginBottom = '20px';
+
+    colorPalette.forEach(color => {
+        const swatch = document.createElement('div');
+        swatch.style.backgroundColor = color;
+        swatch.style.height = '30px';
+        swatch.style.cursor = 'pointer';
+        swatch.style.border = config.color === color ? '2px solid white' : '1px solid #555';
+
+        swatch.onclick = () => {
+            config.color = color;
+            // Update UI immediately
+            Array.from(colorGrid.children).forEach(c => c.style.border = '1px solid #555');
+            swatch.style.border = '2px solid white';
+        };
+        colorGrid.appendChild(swatch);
+    });
+    content.appendChild(colorGrid);
+
+    // Type Selection
+    const typeLabel = document.createElement('div');
+    typeLabel.innerText = "Player Type:";
+    typeLabel.style.marginBottom = '10px';
+    typeLabel.style.fontSize = '12px';
+    content.appendChild(typeLabel);
+
+    const typeGrid = document.createElement('div');
+    typeGrid.style.display = 'grid';
+    typeGrid.style.gridTemplateColumns = 'repeat(2, 1fr)'; // 2x2 grid
+    typeGrid.style.gap = '10px';
+    typeGrid.style.marginBottom = '20px';
+
+    const typeOptions = [
+        { label: 'HUMAN', type: 'human', difficulty: null },
+        { label: 'AI - EASY', type: 'ai', difficulty: 'easy' },
+        { label: 'AI - MED', type: 'ai', difficulty: 'medium' },
+        { label: 'AI - HARD', type: 'ai', difficulty: 'hard' }
+    ];
+
+    typeOptions.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.innerText = opt.label;
+        btn.style.fontFamily = "'Press Start 2P', cursive";
+        btn.style.fontSize = '10px';
+        btn.style.padding = '10px';
+        btn.style.cursor = 'pointer';
+        btn.style.border = '2px solid white';
+        btn.style.backgroundColor = '#444';
+        btn.style.color = '#fff';
+
+        // Highlight if selected
+        const isSelected = (config.type === opt.type && config.difficulty === opt.difficulty);
+        if (isSelected) {
+            btn.style.backgroundColor = '#fff';
+            btn.style.color = '#000';
+        }
+
+        btn.onclick = () => {
+            config.type = opt.type;
+            config.difficulty = opt.difficulty;
+
+            // Update UI
+            Array.from(typeGrid.children).forEach(b => {
+                b.style.backgroundColor = '#444';
+                b.style.color = '#fff';
+            });
+            btn.style.backgroundColor = '#fff';
+            btn.style.color = '#000';
+        };
+        typeGrid.appendChild(btn);
+    });
+    content.appendChild(typeGrid);
+
+    // Close Button
+    const closeBtn = document.createElement('button');
+    closeBtn.innerText = "DONE";
+    closeBtn.style.padding = '10px 20px';
+    closeBtn.style.fontFamily = "'Press Start 2P', cursive";
+    closeBtn.style.background = '#444';
+    closeBtn.style.color = 'white';
+    closeBtn.style.border = '2px solid white';
+    closeBtn.style.cursor = 'pointer';
+
+    closeBtn.onclick = () => {
+        modal.remove();
+        updateColorPickers(); // Refresh tiles
+    };
+    content.appendChild(closeBtn);
+
+    modal.appendChild(content);
+    document.body.appendChild(modal);
+}
+
+initPlayerConfigs(); // Init default configs
+updateColorPickers(); // Init UI
 
 document.getElementById('rules-btn').addEventListener('click', () => {
     window.location.href = 'rules/';
@@ -1469,13 +2112,16 @@ function startGame() {
 
     const playerCount = numPlayers; // Use numPlayers directly
     const players = [];
+
     for (let i = 0; i < playerCount; i++) {
-        const colorHex = document.getElementById(`color-p${i}`).value;
+        const config = playerConfigs[i];
         players.push({
             id: i,
             name: `Player ${i + 1}`,
-            color: new THREE.Color(colorHex),
-            lastPuckIndex: null
+            color: new THREE.Color(config.color),
+            lastPuckIndex: null,
+            type: config.type,
+            difficulty: config.difficulty
         });
     }
 
@@ -1489,6 +2135,17 @@ function startGame() {
 
     // Start Game
     initGame(players, movesPerTurn, musicUrl);
+
+    // Init Logger
+    gameLogger.reset();
+    const gameLoggerDetails = {
+        mapSize: params.mapSize,
+        hexCount: params.hexCount,
+        maxMoves: movesPerTurn,
+        music: musicUrl
+    };
+    gameLogger.log(null, 'GAME_START', null, gameLoggerDetails);
+    updateLogUI();
 }
 
 function initGame(players, movesPerTurn, musicUrl) {
@@ -1498,10 +2155,12 @@ function initGame(players, movesPerTurn, musicUrl) {
         currentPlayerIndex: 0,
         movesInTurn: 0,
         maxMovesPerTurn: parseInt(document.getElementById('moves-per-turn').value) || 3,
+        defaultMaxMovesPerTurn: parseInt(document.getElementById('moves-per-turn').value) || 3,
         scores: new Array(players.length).fill(0), // Changed playerCount to players.length for consistency
         pucksPlacedInTurn: new Set(),
         animationDelay: 0,
-        isInputLocked: false // New: Lock input during turn switch
+        isInputLocked: false, // New: Lock input during turn switch
+        isGameOver: false
     };
     isAutoRotating = true;
     if (interactionTimeout) clearTimeout(interactionTimeout);
@@ -1519,20 +2178,8 @@ function initGame(players, movesPerTurn, musicUrl) {
             console.log(`Playing Random Song: ${randomSong}`);
 
             audioController.load(randomSong).then(() => {
-                // Randomize Tempo (Base +/- 20%)
-                // We need to wait for load to get base tempo, but AudioController sets currentTempo = baseTempo on play()
-                // So we can override it after init/play or modify AudioController to respect pre-set tempo.
-                // For now, let's just play, and AudioController will use default. 
-                // To randomize start tempo, we might need to tweak AudioController or set it after play starts?
-                // Actually, let's just let it play at default for the first loop of the random song, 
-                // OR we can hack it by setting currentTempo immediately after play.
-
                 audioController.init().then(() => {
                     audioController.play();
-
-                    // Random Tempo: 80% to 120% of base (230)
-                    // Note: AudioController resets to 230 in play(). 
-                    // Let's allow it to vary.
                     const randomTempo = Math.floor(230 * (0.8 + Math.random() * 0.4));
                     audioController.currentTempo = randomTempo;
                     console.log(`Random Tempo: ${randomTempo}`);
@@ -1594,6 +2241,13 @@ function initGame(players, movesPerTurn, musicUrl) {
     setTimeout(() => {
         const firstPlayer = gameState.players[gameState.currentPlayerIndex];
         showTurnBanner(`${firstPlayer.name}'s Turn`, firstPlayer.color);
+
+        // Fix: Check if first player is AI and trigger turn
+        setTimeout(() => {
+            if (firstPlayer.type === 'ai') {
+                handleAITurn(firstPlayer);
+            }
+        }, 1200); // 1.2s Banner Duration matches switchTurn logic
     }, 2500);
 }
 
@@ -1715,7 +2369,7 @@ function animate() {
     if (isAnimatingCamera && cameraTargetPosition) {
         // Spherical interpolation: Lerp then Normalize
         const currentDist = camera.position.length();
-        camera.position.lerp(cameraTargetPosition, 0.05);
+        camera.position.lerp(cameraTargetPosition, 0.1); // Increased speed from 0.05
         camera.position.normalize().multiplyScalar(currentDist);
 
         camera.lookAt(0, 0, 0);
@@ -1741,3 +2395,118 @@ function animate() {
 }
 
 animate();
+
+// Game Log UI
+function updateLogUI() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const debugMode = urlParams.get('debug') === '1';
+
+    let logPanel = document.getElementById('game-log-panel');
+
+    if (!debugMode) {
+        if (logPanel) {
+            logPanel.style.display = 'none';
+        }
+        return;
+    }
+
+    if (!logPanel) {
+        logPanel = document.createElement('div');
+        logPanel.id = 'game-log-panel';
+        logPanel.style.position = 'absolute';
+        logPanel.style.bottom = '10px';
+        logPanel.style.left = '10px';
+        logPanel.style.width = '500px';
+        logPanel.style.height = '200px';
+        logPanel.style.background = 'rgba(0, 0, 0, 0.7)';
+        logPanel.style.border = 'none'; // Removed border
+        logPanel.style.color = '#fff';
+        logPanel.style.fontFamily = 'monospace';
+        logPanel.style.fontSize = '12px';
+        logPanel.style.overflowY = 'auto';
+        logPanel.style.padding = '5px';
+        logPanel.style.zIndex = '1000';
+        logPanel.style.pointerEvents = 'auto'; // Allow scrolling
+        document.body.appendChild(logPanel);
+    }
+    logPanel.style.display = 'block';
+
+    const history = gameLogger.getHistory();
+    // Show last 50 events
+
+    logPanel.innerHTML = '';
+    history.forEach(event => {
+        const line = document.createElement('div');
+        line.style.marginBottom = '2px';
+
+        const time = event.timestamp.toLocaleTimeString([], { hour12: false });
+
+        let playerLabel = "System";
+        let playerColor = 'aaaaaa';
+        let typeInfo = "";
+
+        if (event.playerIndex !== null && gameState && gameState.players) {
+            const p = gameState.players.find(pl => pl.id === event.playerIndex);
+            if (p) {
+                playerColor = p.color.getHexString();
+                playerLabel = `P${p.id + 1}`;
+                if (p.type === 'ai') {
+                    // AI-1, AI-2, etc. (Difficulty is string "1", "2")
+                    typeInfo = ` (AI-${p.difficulty || '?'})`;
+                } else {
+                    typeInfo = ""; // Human doesn't need extra label per request? Or maybe (Human)? Request said "(AI-1)" if AI.
+                }
+            }
+        }
+
+        // Format Details
+        // Format: command (ID) result
+        // Event action is "Command"
+        // Target Index is "ID"
+        // Details is "result"
+
+        let detailsString = "";
+
+        // Construct Result String from details
+        if (event.details) {
+            if (event.details.message) detailsString += `${event.details.message}`;
+            else if (event.details.result) detailsString += `${event.details.result}`;
+
+            if (event.action === 'GAME_START') detailsString += `Map:${event.details.mapSize}`;
+            if (event.action === 'GAME_OVER') {
+                if (event.details.winner !== -1 && event.details.winner !== undefined) {
+                    detailsString += `Winner:P${event.details.winner + 1} Score:${event.details.scores ? event.details.scores[event.details.winner] : '?'}`;
+                } else if (event.details.ties && event.details.ties.length > 0) {
+                    detailsString += `Tie! Scores:${event.details.scores ? event.details.scores[0] : '?'}`;
+                }
+            }
+
+            // Tile ID handling:
+            // "command (ID)" - user wants ID in parens after command.
+            // But we have targetIndex in event.targetIndex usually.
+            // If Captured Land, we stored tileId in details.tileId.
+            // Let's normalize ID.
+        }
+
+        let idString = "";
+        if (event.targetIndex !== null) {
+            idString = `(${event.targetIndex})`;
+        } else if (event.details && event.details.tileId !== undefined) {
+            idString = `(${event.details.tileId})`;
+        }
+
+        line.innerHTML = `
+            <span style="color:#888">${time}</span> 
+            <span style="color:#${playerColor}; font-weight:bold">${playerLabel}${typeInfo}</span>: 
+            ${event.action} ${idString} ${detailsString}
+        `;
+        logPanel.appendChild(line);
+    });
+
+    // Auto-scroll to top (since we render newest at top? No, logic above just appends)
+    // If we append, the last item is at bottom.
+    // "unshift" in GameLogger puts newest at index 0.
+    // So forEach iterates newest first.
+    // So newest is at top.
+    logPanel.scrollTop = 0;
+}

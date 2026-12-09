@@ -212,14 +212,15 @@
       color: transparent;
       /* Hide emoji */
       border: 2px solid white;
-      width: 40px;
+      width: 44px;
       /* Match player icon width */
-      height: 40px;
+      height: 44px;
       /* Match player icon height */
       cursor: pointer;
       box-shadow: 4px 4px 0px #000000;
       transition: transform 0.1s, box-shadow 0.1s;
       image-rendering: pixelated;
+      box-sizing: border-box;
     }
 
     #rules-btn:hover {
@@ -280,11 +281,12 @@
       text-transform: uppercase;
       box-shadow: 4px 4px 0px #000000;
       transition: transform 0.1s, box-shadow 0.1s;
-      height: 40px;
+      height: 44px;
       /* Match player icon height */
       display: flex;
       align-items: center;
       justify-content: center;
+      box-sizing: border-box;
     }
 
     button#start-btn:hover {
@@ -456,8 +458,8 @@
       <div class="control-group">
         <label>Music</label>
         <select id="music-select">
-          <option value="">None</option>
-          <option value="music/woodie_guthrie.mid" selected>Woodie Guthrie - This Land</option>
+          <option value="" selected>None</option>
+          <option value="music/woodie_guthrie.mid">Woodie Guthrie - This Land</option>
         </select>
       </div>
 
