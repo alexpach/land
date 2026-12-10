@@ -1,7 +1,312 @@
 import { describe, it, expect } from 'vitest';
+import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
+import { buildBoardGraph, simulateCaptures, chooseAIMove, isVertexProtected } from './game/AIEngine.js';
+import {
+    buildCoordinateLabels,
+    formatTileCoord,
+    formatVertexCoord,
+    rollMysteryBoxReward,
+    computeBlastArea,
+    pickRandomTorpedoTarget,
+    chooseBestNukeTarget,
+    evaluateBestNukeTarget,
+    getPlayerValidMoves,
+    evaluateGameEnd
+} from './game/GameEngine.js';
+import { projectOrtelius, wrapLongitude } from './ui/OrteliusMapView.js';
+import { GameLogger } from './game/GameLogger.js';
 
-describe('Game Setup', () => {
-  it('should pass this smoke test', () => {
-    expect(true).toBe(true);
-  });
+function createSmallBoard() {
+    const geom = new GoldbergGeometry(2, 1); // Small map: 42 faces, 80 vertices
+    return geom.userData.connectivity;
+}
+
+describe('AIEngine', () => {
+    it('builds consistent adjacency graph for Goldberg sphere', () => {
+        const connectivity = createSmallBoard();
+        const graph = buildBoardGraph(connectivity);
+
+        expect(graph.faceCount).toBe(42);
+        expect(graph.vertexCount).toBe(80);
+        for (let v = 0; v < graph.vertexCount; v++) {
+            expect(graph.vertexToFaces[v].length).toBe(3);
+            expect(graph.vertexNeighbors[v].length).toBe(3);
+        }
+    });
+
+    it('detects immediate single-face capture on Hard and Medium', () => {
+        const connectivity = createSmallBoard();
+        const face = connectivity.faces[0];
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        for (let i = 0; i < face.indices.length - 1; i++) {
+            vertexOwners.set(face.indices[i], 0);
+        }
+        const missing = face.indices[face.indices.length - 1];
+
+        const players = [{ id: 0 }, { id: 1 }];
+        const hardMove = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, playerId: 0,
+            difficulty: 'hard', movesRemaining: 3, players, scores: [0, 0]
+        });
+        const medMove = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, playerId: 0,
+            difficulty: 'medium', movesRemaining: 3, players, scores: [0, 0]
+        });
+
+        expect(hardMove).toBe(missing);
+        expect(medMove).toBe(missing);
+    });
+
+    it('detects multi-tile flood-fill enclosure (loop around 2 adjacent faces)', () => {
+        const connectivity = createSmallBoard();
+        const graph = buildBoardGraph(connectivity);
+
+        const f1 = connectivity.faces.findIndex(f => f.type === 'hexagon');
+        const edge = graph.faceNeighbors[f1][0];
+        const f2 = edge.neighbor;
+
+        const boundary = Array.from(new Set([
+            ...graph.faceVertices[f1],
+            ...graph.faceVertices[f2]
+        ]));
+
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+        for (let i = 0; i < boundary.length - 1; i++) {
+            vertexOwners.set(boundary[i], 0);
+        }
+        const closingVertex = boundary[boundary.length - 1];
+
+        const sim = simulateCaptures(graph, vertexOwners, faceOwners, 0, [closingVertex]);
+        expect(sim.capturedFaces).toContain(f1);
+        expect(sim.capturedFaces).toContain(f2);
+        expect(sim.capturedFaces.length).toBeGreaterThanOrEqual(2);
+
+        const move = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, playerId: 0,
+            difficulty: 'hard', movesRemaining: 1, players: [{ id: 0 }, { id: 1 }], scores: [0, 0]
+        });
+        expect(move).toBe(closingVertex);
+    });
+
+    it('blocks an opponent immediate winning move', () => {
+        const connectivity = createSmallBoard();
+        const face = connectivity.faces[0];
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        for (let i = 0; i < face.indices.length - 1; i++) {
+            vertexOwners.set(face.indices[i], 1);
+        }
+        const threatVertex = face.indices[face.indices.length - 1];
+
+        const move = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, playerId: 0,
+            difficulty: 'hard', movesRemaining: 3, players: [{ id: 0 }, { id: 1 }], scores: [10, 21]
+        });
+        expect(move).toBe(threatVertex);
+    });
+
+    it('executes steal-and-capture when a vulnerable opponent puck blocks completion', () => {
+        const connectivity = createSmallBoard();
+        const face = connectivity.faces[0];
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        for (let i = 0; i < face.indices.length - 1; i++) {
+            vertexOwners.set(face.indices[i], 0);
+        }
+        const blocker = face.indices[face.indices.length - 1];
+        vertexOwners.set(blocker, 1);
+
+        const graph = buildBoardGraph(connectivity);
+        expect(isVertexProtected(graph, blocker, 1, faceOwners)).toBe(false);
+
+        const move = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, playerId: 0,
+            difficulty: 'hard', movesRemaining: 2, players: [{ id: 0 }, { id: 1 }], scores: [0, 0]
+        });
+        expect(move).toBe(blocker);
+    });
+
+    it('avoids bombing own large cluster on a risky pentagon when a safe hexagon capture exists', () => {
+        const connectivity = createSmallBoard();
+        const graph = buildBoardGraph(connectivity);
+
+        const pentIdx = connectivity.faces.findIndex(f => f.type === 'pentagon');
+        const pentVerts = graph.faceVertices[pentIdx];
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+        const mysteryBoxData = new Map([[pentIdx, 0]]);
+
+        const adjHexes = graph.faceNeighbors[pentIdx].map(e => e.neighbor).slice(0, 3);
+        for (const h of adjHexes) {
+            faceOwners.set(h, 0);
+            for (const v of graph.faceVertices[h]) {
+                vertexOwners.set(v, 0);
+            }
+        }
+        const pentCloseV = pentVerts.find(v => !vertexOwners.has(v));
+        for (const v of pentVerts) {
+            if (v !== pentCloseV) vertexOwners.set(v, 0);
+        }
+
+        const usedVerts = new Set(vertexOwners.keys());
+        usedVerts.add(pentCloseV);
+        const safeHexIdx = connectivity.faces.findIndex((f, idx) =>
+            f.type === 'hexagon' && !adjHexes.includes(idx) &&
+            f.indices.every(v => !usedVerts.has(v))
+        );
+        const safeVerts = graph.faceVertices[safeHexIdx];
+        for (let i = 0; i < safeVerts.length - 1; i++) {
+            vertexOwners.set(safeVerts[i], 0);
+        }
+        const safeCloseV = safeVerts[safeVerts.length - 1];
+
+        const move = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, mysteryBoxData,
+            playerId: 0, difficulty: 'hard', movesRemaining: 1,
+            players: [{ id: 0 }, { id: 1 }], scores: [3, 2]
+        });
+        expect(move).not.toBe(pentCloseV);
+        expect(move).toBe(safeCloseV);
+    });
+});
+
+describe('GameEngine', () => {
+    it('generates stable coordinate labels for pentagons, hexagons, and vertices', () => {
+        const connectivity = createSmallBoard();
+        const { faceLabels, vertexLabels } = buildCoordinateLabels(connectivity);
+        expect(faceLabels.filter(l => l.startsWith('P')).length).toBe(12);
+        expect(faceLabels.filter(l => l.startsWith('H')).length).toBe(30);
+        expect(vertexLabels.length).toBe(80);
+        expect(formatVertexCoord(connectivity, 5)).toBe('V05');
+        expect(formatTileCoord(connectivity, 0)).toMatch(/^[PH]\d{2}$/);
+    });
+
+    it('rolls all 5 Mystery Box reward types and converts Torpedo cleanly when no enemy pucks exist', () => {
+        const seq = (val) => () => val;
+        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.10) }).type).toBe('BONUS');
+        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.40) }).type).toBe('PENALTY');
+        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.55) }).type).toBe('BOMB');
+        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.75) }).type).toBe('NUKE');
+        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.95) }).type).toBe('TORPEDO');
+        expect(rollMysteryBoxReward({ hasOpponentPucks: false, rng: seq(0.95) }).type).toBe('BONUS');
+    });
+
+    it('computes Nuke blast area and selects enemy-owned cluster for AI nuke target', () => {
+        const connectivity = createSmallBoard();
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        // Player 1 owns face 5 and all its vertices
+        const enemyFace = 5;
+        faceOwners.set(enemyFace, 1);
+        for (const v of connectivity.faces[enemyFace].indices) {
+            vertexOwners.set(v, 1);
+        }
+
+        const blast = computeBlastArea(connectivity, enemyFace, vertexOwners, faceOwners);
+        expect(blast.removedVertices.length).toBe(connectivity.faces[enemyFace].indices.length);
+        expect(blast.unclaimedFaces.some(f => f.faceIdx === enemyFace)).toBe(true);
+
+        const aiTarget = chooseBestNukeTarget(connectivity, vertexOwners, faceOwners, 0);
+        expect(aiTarget).toBe(enemyFace);
+
+        const goodEval = evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, 0);
+        expect(goodEval.worthFiring).toBe(true);
+
+        // On an empty board, AI should save its Nuke for a later turn
+        const emptyEval = evaluateBestNukeTarget(connectivity, new Map(), new Map(), 0);
+        expect(emptyEval.worthFiring).toBe(false);
+    });
+
+    it('picks a random opponent puck for Torpedo and unclaims dependent enemy land', () => {
+        const connectivity = createSmallBoard();
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        const targetFace = 3;
+        faceOwners.set(targetFace, 1);
+        for (const v of connectivity.faces[targetFace].indices) {
+            vertexOwners.set(v, 1);
+        }
+
+        const strike = pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, 0, () => 0);
+        expect(strike).not.toBeNull();
+        expect(strike.victimId).toBe(1);
+        expect(connectivity.faces[targetFace].indices).toContain(strike.vertexIdx);
+        expect(strike.unclaimedFaces.some(f => f.faceIdx === targetFace)).toBe(true);
+    });
+
+    it('detects no-valid-moves deadlock and ends game cleanly', () => {
+        const connectivity = createSmallBoard();
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        // Fill entire board with Player 1's protected pucks so Player 0 has zero moves
+        for (let f = 0; f < connectivity.faces.length; f++) {
+            faceOwners.set(f, 1);
+            for (const v of connectivity.faces[f].indices) {
+                vertexOwners.set(v, 1);
+            }
+        }
+
+        const moves = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, 0);
+        expect(moves.hasAnyMove).toBe(false);
+
+        const end = evaluateGameEnd(connectivity, vertexOwners, faceOwners, [0, 42], 2, 2);
+        expect(end.isGameOver).toBe(true);
+        expect(end.winnerId).toBe(1);
+    });
+});
+
+describe('OrteliusMapView projection', () => {
+    it('satisfies exact Ortelius Oval projection invariants', () => {
+        // Equator: x === lon, y === 0
+        for (const lon of [-Math.PI, -Math.PI / 2, -0.7, 0, 0.7, Math.PI / 2, Math.PI]) {
+            const p = projectOrtelius(lon, 0);
+            expect(p.x).toBeCloseTo(lon, 6);
+            expect(p.y).toBeCloseTo(0, 6);
+        }
+
+        // Poles: y === +-PI/2; inner meridians converge at x === 0
+        expect(projectOrtelius(0, Math.PI / 2).x).toBeCloseTo(0, 6);
+        expect(projectOrtelius(Math.PI / 4, Math.PI / 2).x).toBeCloseTo(0, 6);
+        expect(projectOrtelius(Math.PI / 2, Math.PI / 2).x).toBeCloseTo(0, 6);
+
+        // Outer boundary at |lon| = PI: x === +- (sqrt((PI/2)^2 - lat^2) + PI/2)
+        const lat = Math.PI / 6;
+        const expectedOuter = Math.sqrt((Math.PI / 2) ** 2 - lat ** 2) + Math.PI / 2;
+        expect(projectOrtelius(Math.PI, lat).x).toBeCloseTo(expectedOuter, 6);
+        expect(projectOrtelius(-Math.PI, lat).x).toBeCloseTo(-expectedOuter, 6);
+
+        // Longitude wrapping
+        expect(wrapLongitude(Math.PI * 1.5)).toBeCloseTo(-Math.PI / 2, 6);
+    });
+});
+
+describe('GameLogger', () => {
+    it('records events and computes player summary on GAME_OVER', () => {
+        const logger = new GameLogger();
+        const players = [
+            { id: 0, name: 'P1', type: 'ai', difficulty: 'hard', color: '#ff0000' },
+            { id: 1, name: 'P2', type: 'ai', difficulty: 'easy', color: '#00ff00' }
+        ];
+        logger.reset({ mapSize: 'Small', maxMoves: 3 }, players);
+        logger.log(players[0], 'PLACE', 10);
+        logger.log(players[0], 'CAPTURE_LAND', null, { tileId: 1 });
+        logger.log(players[0], 'NUKE_STRIKE', 2);
+        logger.log(players[0], 'TORPEDO_STRIKE', 12, { victimId: 1 });
+        logger.log(null, 'GAME_OVER', null, { winner: 0, ties: [], scores: [22, 4] });
+
+        expect(logger.status).toBe('completed');
+        expect(logger.summary.winner).toBe(0);
+        expect(logger.summary.statsByPlayer[0].places).toBe(1);
+        expect(logger.summary.statsByPlayer[0].captures).toBe(1);
+        expect(logger.summary.statsByPlayer[0].nukes).toBe(1);
+        expect(logger.summary.statsByPlayer[0].torpedoes).toBe(1);
+    });
 });

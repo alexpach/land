@@ -4,6 +4,22 @@ import GUI from 'lil-gui';
 import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
 import { AudioController } from './audio/AudioController.js';
 import { GameLogger } from './game/GameLogger.js';
+import { chooseAIMove } from './game/AIEngine.js';
+import {
+    formatTileCoord,
+    formatVertexCoord,
+    isPuckProtected as engineIsPuckProtected,
+    computeEnclosedCaptures,
+    getPlayerValidMoves,
+    evaluateGameEnd,
+    rollMysteryBoxReward,
+    computeBlastArea,
+    pickRandomTorpedoTarget,
+    evaluateBestNukeTarget
+} from './game/GameEngine.js';
+import { OrteliusMapView } from './ui/OrteliusMapView.js';
+import { LogDrawer } from './ui/LogDrawer.js';
+import { AIMoveTrail3D } from './ui/AIMoveTrail3D.js';
 
 console.log("Land Game Starting...");
 
@@ -12,6 +28,18 @@ const scene = new THREE.Scene();
 
 // Logging
 const gameLogger = new GameLogger();
+
+// Timing profiles (normal preserves default UX; fast/turbo for automated playtesting)
+const SPEED_PROFILES = {
+    normal: { startupDelay: 2500, turnBannerDelay: 1200, aiThinkDelay: 100, aiRotateDelay: 500, aiPostMoveDelay: 200, bombDelay: 5000 },
+    fast: { startupDelay: 200, turnBannerDelay: 150, aiThinkDelay: 15, aiRotateDelay: 90, aiPostMoveDelay: 25, bombDelay: 350 },
+    turbo: { startupDelay: 20, turnBannerDelay: 20, aiThinkDelay: 0, aiRotateDelay: 0, aiPostMoveDelay: 0, bombDelay: 40 }
+};
+
+function getSpeedProfile() {
+    const mode = window.__landGameSpeed || new URLSearchParams(window.location.search).get('speed') || 'normal';
+    return SPEED_PROFILES[mode] || SPEED_PROFILES.normal;
+}
 
 // scene.background = new THREE.Color(0x111111); // Removed for Starfield
 
@@ -49,6 +77,7 @@ scene.add(directionalLight);
 // Geometry Placeholder
 let goldbergMesh;
 let vertexInstancedMesh;
+let currentNodeRadius = 0.04;
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 const selectedVertices = new Set();
@@ -73,34 +102,32 @@ const params = {
 
 function createGeometry() {
     if (goldbergMesh) {
-        scene.remove(goldbergMesh);
+        gameGroup.remove(goldbergMesh);
         goldbergMesh.geometry.dispose();
         goldbergMesh.material.dispose();
     }
     if (vertexInstancedMesh) {
-        scene.remove(vertexInstancedMesh);
-        vertexInstancedMesh.dispose(); // InstancedMesh has dispose method
+        gameGroup.remove(vertexInstancedMesh);
+        vertexInstancedMesh.dispose();
     }
     if (window.gridMesh) {
-        scene.remove(window.gridMesh);
+        gameGroup.remove(window.gridMesh);
         window.gridMesh.geometry.dispose();
         window.gridMesh.material.dispose();
+    }
+    if (mysteryBoxMesh) {
+        gameGroup.remove(mysteryBoxMesh);
+        mysteryBoxMesh.dispose();
+        mysteryBoxMesh = null;
+    }
+    if (aiMoveTrail) {
+        aiMoveTrail.clear();
     }
 
     // Reset state
     selectedVertices.clear();
-
-    // Game State is initialized in startGame()
-
-    updateTurnUI();
-
-    // Map vertex index to player ID (who owns the puck)
     vertexOwners = new Map();
-    // Map face index to player ID (who owns the tile)
     faceOwners = new Map();
-
-    updateTurnUI();
-
     updateTurnUI();
 
     const detail = mapSizes[params.mapSize];
@@ -175,6 +202,7 @@ function createGeometry() {
 
         // Radius = 10% of distance between vertices (edge length)
         const nodeRadius = avgEdgeLength * 0.10;
+        currentNodeRadius = nodeRadius;
 
         // Height = very low profile (e.g., 20% of radius or fixed small value)
         const nodeHeight = nodeRadius * 0.4; // Flat puck
@@ -395,8 +423,55 @@ function onMouseUp(event) {
     }
 }
 
+function getFaceCentroid(connectivity, faceIdx) {
+    const face = connectivity.faces[faceIdx];
+    const centroid = new THREE.Vector3();
+    for (let i = 0; i < face.indices.length; i++) {
+        centroid.add(connectivity.vertices[face.indices[i]]);
+    }
+    centroid.divideScalar(face.indices.length);
+    return centroid;
+}
+
+function getClickedFaceIndex3D() {
+    if (!goldbergMesh) return -1;
+    raycaster.setFromCamera(mouse, camera);
+    const intersects = raycaster.intersectObject(goldbergMesh);
+    if (intersects.length === 0) return -1;
+
+    const point = intersects[0].point.clone();
+    goldbergMesh.worldToLocal(point);
+
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    let bestFace = -1;
+    let minDist = Infinity;
+    for (let i = 0; i < connectivity.faces.length; i++) {
+        const d = point.distanceToSquared(getFaceCentroid(connectivity, i));
+        if (d < minDist) {
+            minDist = d;
+            bestFace = i;
+        }
+    }
+    return bestFace;
+}
+
 function onMouseClick(event) {
     if (isDragging) return;
+    if (orteliusMap && orteliusMap.visible) return;
+    if (event.target && event.target.closest && (event.target.closest('#controls-ui') || event.target.closest('#game-log-panel') || event.target.closest('#setup-screen') || event.target.closest('#menu-btn'))) {
+        return;
+    }
+
+    if (gameState && gameState.pendingNukePlayerId !== null) {
+        const currentPlayer = gameState.players[gameState.currentPlayerIndex];
+        if (currentPlayer && currentPlayer.type === 'human') {
+            const targetFace = getClickedFaceIndex3D();
+            if (targetFace !== -1) {
+                executeNukeStrike(targetFace);
+            }
+        }
+        return;
+    }
 
     // Use hoveredVertex directly!
     if (hoveredVertex !== null) {
@@ -405,9 +480,16 @@ function onMouseClick(event) {
 }
 
 function onMouseMove(event) {
+    if (orteliusMap && orteliusMap.visible) return;
     // Update mouse for raycaster (normalized coordinates)
     mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
     mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+    if (gameState && gameState.pendingNukePlayerId !== null) {
+        renderer.domElement.style.cursor = 'crosshair';
+        return;
+    }
+    renderer.domElement.style.cursor = 'default';
 
     updateHover();
 }
@@ -456,6 +538,17 @@ function onTouchEnd(event) {
         // We need to re-run raycast because 'hoveredVertex' might be stale if we didn't update during move
         // Or just rely on the last touchstart position.
 
+        if (orteliusMap && orteliusMap.visible) return;
+        if (gameState && gameState.pendingNukePlayerId !== null) {
+            const currentPlayer = gameState.players[gameState.currentPlayerIndex];
+            if (currentPlayer && currentPlayer.type === 'human') {
+                const targetFace = getClickedFaceIndex3D();
+                if (targetFace !== -1) {
+                    executeNukeStrike(targetFace);
+                }
+            }
+            return;
+        }
         // Let's force an update
         updateHover();
         if (hoveredVertex !== null) {
@@ -469,10 +562,16 @@ window.addEventListener('touchmove', onTouchMove, { passive: false });
 window.addEventListener('touchend', onTouchEnd);
 
 function toggleVertexSelection(index) {
+    if (!gameState || gameState.isGameOver) return;
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
+
+    // Prevent normal puck clicks while awaiting a NUKE target
+    if (gameState.pendingNukePlayerId !== null) return;
 
     // Prevent moves if locked, UNLESS it's the AI playing
     if (gameState.isInputLocked && currentPlayer.type !== 'ai') return;
+
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
 
     // If already owned
     if (vertexOwners.has(index)) {
@@ -480,22 +579,7 @@ function toggleVertexSelection(index) {
 
         // 1. Own Puck: Undo?
         if (ownerId === currentPlayer.id && gameState.pucksPlacedInTurn.has(index)) {
-            // Fix: Cannot undo if this puck is part of a claimed land!
-            const connectivity = goldbergMesh.geometry.userData.connectivity;
-            const faces = connectivity.faces;
-            let isPartOfClaim = false;
-
-            for (let i = 0; i < faces.length; i++) {
-                const face = faces[i];
-                if (face.indices.includes(index)) {
-                    if (faceOwners.get(i) === currentPlayer.id) {
-                        isPartOfClaim = true;
-                        break;
-                    }
-                }
-            }
-
-            if (isPartOfClaim) {
+            if (engineIsPuckProtected(connectivity, index, currentPlayer.id, faceOwners)) {
                 console.log("Cannot remove puck that is part of claimed land!");
                 return;
             }
@@ -523,32 +607,12 @@ function toggleVertexSelection(index) {
 
         // 2. Opponent Puck: Takeover?
         if (ownerId !== currentPlayer.id) {
-            // Check if vulnerable
-            // A puck is vulnerable if it is NOT connected to any land owned by its owner.
-            // Land = Face.
-            // So, check all faces adjacent to this vertex.
-            // If NONE are owned by ownerId, it is vulnerable.
-
-            const connectivity = goldbergMesh.geometry.userData.connectivity;
-            // We need vertexToFaces. Let's build it on demand or cache it.
-            // Since we don't have it cached, let's search. (Optimization: Cache this in createGeometry)
-            // Searching faces is O(N_faces * 6). N_faces ~ 100-1000. Fast enough for click.
-
-            let isProtected = false;
-            const faces = connectivity.faces;
-            for (let i = 0; i < faces.length; i++) {
-                const face = faces[i];
-                if (face.indices.includes(index)) {
-                    if (faceOwners.get(i) === ownerId) {
-                        isProtected = true;
-                        break;
-                    }
-                }
-            }
+            const isProtected = engineIsPuckProtected(connectivity, index, ownerId, faceOwners);
 
             if (!isProtected) {
                 // Takeover! (Unmark)
                 vertexOwners.delete(index);
+                gameState.consecutiveNoMoveTurns = 0;
 
                 // Reset color (Gray)
                 const defaultColor = new THREE.Color(0x888888);
@@ -560,7 +624,6 @@ function toggleVertexSelection(index) {
                 // Cost: 1 Move
                 gameState.movesInTurn++;
 
-                // Visual feedback? Maybe a sound or flash?
                 console.log(`Player ${currentPlayer.name} removed Player ${gameState.players[ownerId].name}'s puck!`);
 
                 vertexInstancedMesh.instanceColor.needsUpdate = true;
@@ -588,6 +651,7 @@ function toggleVertexSelection(index) {
     // Place puck
     vertexOwners.set(index, currentPlayer.id);
     gameState.pucksPlacedInTurn.add(index); // Track for undo
+    gameState.consecutiveNoMoveTurns = 0;
     currentPlayer.lastPuckIndex = index; // Track for camera
 
     // Set color to Player Color
@@ -605,10 +669,17 @@ function toggleVertexSelection(index) {
     gameLogger.log(currentPlayer, 'PLACE', index);
     updateLogUI();
 
-
     // Check for captures IMMEDIATELY (before turn switch)
     gameState.animationDelay = 0; // Reset delay
     checkHexagons();
+
+    if (gameState.isGameOver) return;
+
+    // If a human unlocked a NUKE, wait until they select a target tile before ending turn
+    if (gameState.pendingNukePlayerId !== null) {
+        updateTurnUI();
+        return;
+    }
 
     if (gameState.movesInTurn >= gameState.maxMovesPerTurn) {
         if (gameState.animationDelay > 0) {
@@ -622,11 +693,52 @@ function toggleVertexSelection(index) {
     }
 }
 
+function handleNoMovesForPlayer(player) {
+    if (!gameState || gameState.isGameOver) return;
+
+    gameState.consecutiveNoMoveTurns = (gameState.consecutiveNoMoveTurns || 0) + 1;
+    gameState.noMovesNotice = `${player.name} has no more moves!`;
+
+    gameLogger.log(player, 'NO_MOVES', null, { message: 'No valid moves available' });
+    updateLogUI();
+    showTurnBanner(`${player.name} has no more moves!`, new THREE.Color(0xff7744));
+    updateTurnUI();
+
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const endCheck = evaluateGameEnd(
+        connectivity,
+        vertexOwners,
+        faceOwners,
+        gameState.scores,
+        gameState.players.length,
+        gameState.consecutiveNoMoveTurns
+    );
+
+    if (endCheck.isGameOver) {
+        setTimeout(() => {
+            if (gameState && !gameState.isGameOver) {
+                gameOver(endCheck.winnerId, endCheck.tiePlayers);
+            }
+        }, getSpeedProfile().turnBannerDelay);
+        return;
+    }
+
+    setTimeout(() => {
+        if (gameState && !gameState.isGameOver) {
+            gameState.noMovesNotice = '';
+            switchTurn();
+        }
+    }, Math.max(250, getSpeedProfile().turnBannerDelay));
+}
+
 function switchTurn() {
-    if (gameState.isGameOver) return; // Stop if game is over
+    if (!gameState || gameState.isGameOver) return; // Stop if game is over
 
     // Lock Input
     gameState.isInputLocked = true;
+    gameState.pendingNukePlayerId = null;
+    gameState.noMovesNotice = '';
+    updateNukeBanner();
 
     // Reset moves
     gameState.movesInTurn = 0;
@@ -637,15 +749,23 @@ function switchTurn() {
     gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.players.length;
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
 
-    // Show Banner
-    showTurnBanner(`${currentPlayer.name}'s Turn`, currentPlayer.color);
-
     // Log Turn Switch
     gameLogger.incrementTurn();
     gameLogger.log(currentPlayer, 'TURN_START');
     updateLogUI();
 
-    // Unlock Input after banner (1.2 seconds)
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const valid = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, currentPlayer.id);
+
+    if (!valid.hasAnyMove) {
+        handleNoMovesForPlayer(currentPlayer);
+        return;
+    }
+
+    // Show Banner
+    showTurnBanner(`${currentPlayer.name}'s Turn`, currentPlayer.color);
+
+    // Unlock Input after banner (1.2 seconds in normal speed)
     setTimeout(() => {
         if (gameState && !gameState.isGameOver) {
             gameState.isInputLocked = false;
@@ -653,9 +773,11 @@ function switchTurn() {
             // Check if AI
             if (currentPlayer.type === 'ai') {
                 handleAITurn(currentPlayer);
+            } else {
+                updateTurnUI();
             }
         }
-    }, 1200);
+    }, getSpeedProfile().turnBannerDelay);
 
     updateTurnUI();
     rotateCameraToPlayer(currentPlayer);
@@ -665,192 +787,101 @@ async function handleAITurn(player) {
     console.log(`AI ${player.name} is thinking...`);
     gameState.isInputLocked = true; // Lock input during AI turn
 
+    // Reset AI move trail for this AI's turn so badges 1, 2, 3... clearly mark this turn's actions
+    if (aiMoveTrail) aiMoveTrail.clear();
+    let trailStep = 0;
+
     // Use while loop to check dynamic maxMovesPerTurn (e.g., from bonus moves)
     const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const vertices = connectivity.vertices;
-    const faces = connectivity.faces;
+
+    // If AI has a saved Nuke and a worthwhile enemy target exists, fire it!
+    if (player.nukes > 0 && !gameState.isGameOver) {
+        const evalNuke = evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, player.id);
+        if (evalNuke.worthFiring && evalNuke.faceIdx !== -1) {
+            const firstV = connectivity.faces[evalNuke.faceIdx].indices[0];
+            if (firstV !== undefined) rotateToVertex(firstV);
+            const nukeDelay = Math.max(40, getSpeedProfile().aiRotateDelay);
+            await new Promise(r => setTimeout(r, nukeDelay));
+            if (!gameState || gameState.isGameOver) return;
+            gameState.pendingNukePlayerId = player.id;
+            executeNukeStrike(evalNuke.faceIdx);
+            const postNukeDelay = Math.max(40, getSpeedProfile().aiPostMoveDelay);
+            await new Promise(r => setTimeout(r, postNukeDelay));
+        }
+    }
 
     let safetyCounter = 0;
-    while (gameState.movesInTurn < gameState.maxMovesPerTurn) {
+    while (gameState && !gameState.isGameOver && gameState.movesInTurn < gameState.maxMovesPerTurn) {
         safetyCounter++;
-        if (safetyCounter > 20) {
+        if (safetyCounter > 25) {
             console.warn("AI Loop Safety Break!");
             switchTurn(); // Force turn end
             break;
         }
 
-        // Initial thought delay removed, we wait after targeting now
-        // But let's keep a tiny safety/think delay just in case of fast loops or no moves (100ms)
-        await new Promise(r => setTimeout(r, 100));
+        // Wait if an AI nuke animation is in progress
+        if (gameState.pendingNukePlayerId !== null) {
+            await new Promise(r => setTimeout(r, 80));
+            continue;
+        }
 
-        if (!gameState) return; // Game might have ended
+        const timing = getSpeedProfile();
+        if (timing.aiThinkDelay > 0) {
+            await new Promise(r => setTimeout(r, timing.aiThinkDelay));
+        }
+
+        if (!gameState || gameState.isGameOver) return; // Game might have ended
         if (gameState.currentPlayerIndex !== player.id) return; // Turn might have ended forcefully
 
-        let targetIndex = -1;
-
-        if (player.difficulty === 'easy') {
-            // Random valid move
-            const available = [];
-            for (let v = 0; v < vertices.length; v++) {
-                if (!vertexOwners.has(v)) {
-                    available.push(v);
-                }
-            }
-            if (available.length > 0) {
-                targetIndex = available[Math.floor(Math.random() * available.length)];
-            }
-        } else if (player.difficulty === 'medium') {
-            // Try to capture adjacent to own territory, else random
-            const myVertices = [];
-            vertexOwners.forEach((owner, vIdx) => {
-                if (owner === player.id) myVertices.push(vIdx);
-            });
-
-            const candidates = new Set();
-            myVertices.forEach(vIdx => {
-                // Find neighbors
-                // Note: We don't have a direct vertex-neighbor graph easily accessible here without traversing faces
-                // Let's use a simpler approach: check all available vertices and see if they share a face with owned vertices
-                // Actually, let's just pick random for now for medium too, but maybe filter for proximity if possible.
-                // Better: Iterate all faces. If a face has some of my vertices but not all, pick a free vertex in that face.
-            });
-
-            // Simple Medium: Pick a vertex that is part of a face we partially own
-            const goodCandidates = [];
-            for (let f = 0; f < faces.length; f++) {
-                const face = faces[f];
-                let myCount = 0;
-                let freeIndices = [];
-                face.indices.forEach(vIdx => {
-                    if (vertexOwners.get(vIdx) === player.id) myCount++;
-                    else if (!vertexOwners.has(vIdx)) freeIndices.push(vIdx);
-                });
-
-                if (myCount > 0 && freeIndices.length > 0) {
-                    goodCandidates.push(...freeIndices);
-                }
-            }
-
-            if (goodCandidates.length > 0) {
-                targetIndex = goodCandidates[Math.floor(Math.random() * goodCandidates.length)];
-            } else {
-                // Fallback to random
-                const available = [];
-                for (let v = 0; v < vertices.length; v++) {
-                    if (!vertexOwners.has(v)) {
-                        available.push(v);
-                    }
-                }
-                if (available.length > 0) {
-                    targetIndex = available[Math.floor(Math.random() * available.length)];
-                }
-            }
-        } else {
-            // Hard: Prioritize closing faces (capturing land)
-            // Find faces with only 1 missing vertex
-            const bestCandidates = [];
-            for (let f = 0; f < faces.length; f++) {
-                const face = faces[f];
-                let myCount = 0;
-                let freeIndices = [];
-                face.indices.forEach(vIdx => {
-                    if (vertexOwners.get(vIdx) === player.id) myCount++;
-                    else if (!vertexOwners.has(vIdx)) freeIndices.push(vIdx);
-                });
-
-                // If we need just 1 more to capture (assuming we own the rest or they are walls? No, capture logic is complex)
-                // Simplified: If we own (total - 1) vertices, take the last one.
-                if (freeIndices.length === 1 && myCount === face.indices.length - 1) {
-                    bestCandidates.push(freeIndices[0]);
-                }
-            }
-
-            if (bestCandidates.length > 0) {
-                targetIndex = bestCandidates[Math.floor(Math.random() * bestCandidates.length)];
-            } else {
-                // Fallback to Medium logic
-                const goodCandidates = [];
-                for (let f = 0; f < faces.length; f++) {
-                    const face = faces[f];
-                    let myCount = 0;
-                    let freeIndices = [];
-                    face.indices.forEach(vIdx => {
-                        if (vertexOwners.get(vIdx) === player.id) myCount++;
-                        else if (!vertexOwners.has(vIdx)) freeIndices.push(vIdx);
-                    });
-
-                    if (myCount > 0 && freeIndices.length > 0) {
-                        goodCandidates.push(...freeIndices);
-                    }
-                }
-
-                if (goodCandidates.length > 0) {
-                    targetIndex = goodCandidates[Math.floor(Math.random() * goodCandidates.length)];
-                } else {
-                    // Fallback to random
-                    const available = [];
-                    for (let v = 0; v < vertices.length; v++) {
-                        if (!vertexOwners.has(v)) {
-                            available.push(v);
-                        }
-                    }
-                    if (available.length > 0) {
-                        targetIndex = available[Math.floor(Math.random() * available.length)];
-                    }
-                }
-            }
-        }
-
-        if (targetIndex === -1 && vertexOwners.size === vertices.length) {
-            // Board is full, but game is still on. Look for Critical Takeovers.
-            // (Steal a vulnerable puck to complete a land)
-
-            // Iterate faces partially owned by us
-            for (let f = 0; f < faces.length; f++) {
-                const face = faces[f];
-                let myCount = 0;
-                let opponentIndices = [];
-
-                face.indices.forEach(vIdx => {
-                    if (vertexOwners.get(vIdx) === player.id) myCount++;
-                    else opponentIndices.push(vIdx);
-                });
-
-                // If we own N-1, and the last one is vulnerable
-                if (myCount === face.indices.length - 1 && opponentIndices.length === 1) {
-                    const victimVIdx = opponentIndices[0];
-                    const victimId = vertexOwners.get(victimVIdx);
-
-                    if (!isPuckProtected(victimVIdx, victimId)) {
-                        targetIndex = victimVIdx;
-                        console.log(`AI found Critical Takeover at ${targetIndex}`);
-                        break;
-                    }
-                }
-            }
-        }
+        const movesRemaining = gameState.maxMovesPerTurn - gameState.movesInTurn;
+        const targetIndex = chooseAIMove({
+            connectivity,
+            vertexOwners,
+            faceOwners,
+            mysteryBoxData,
+            playerId: player.id,
+            difficulty: player.difficulty,
+            movesRemaining,
+            players: gameState.players,
+            scores: gameState.scores
+        });
 
         if (targetIndex !== -1) {
             rotateToVertex(targetIndex); // Focus camera on move
 
-            // Wait for rotation to complete and for user to see the spot (reduced to 500ms)
-            await new Promise(r => setTimeout(r, 500));
-            if (!gameState) return;
+            // Wait for rotation to complete and for user to see the spot
+            const moveTiming = getSpeedProfile();
+            if (moveTiming.aiRotateDelay > 0) {
+                await new Promise(r => setTimeout(r, moveTiming.aiRotateDelay));
+            }
+            if (!gameState || gameState.isGameOver) return;
+
+            trailStep++;
+            if (aiMoveTrail && connectivity.vertices[targetIndex]) {
+                aiMoveTrail.addMove(
+                    targetIndex,
+                    connectivity.vertices[targetIndex],
+                    trailStep,
+                    `#${player.color.getHexString()}`,
+                    currentNodeRadius
+                );
+            }
 
             toggleVertexSelection(targetIndex);
+            if (orteliusMap && orteliusMap.visible) orteliusMap.render();
 
-            // Short pause after placement before next thought (200ms)
-            await new Promise(r => setTimeout(r, 200));
+            // Short pause after placement before next thought
+            if (moveTiming.aiPostMoveDelay > 0) {
+                await new Promise(r => setTimeout(r, moveTiming.aiPostMoveDelay));
+            } else {
+                await new Promise(r => setTimeout(r, 0));
+            }
         } else {
-            console.log("AI has no valid moves!");
-            switchTurn(); // Force turn end to prevent freeze
+            console.log(`AI ${player.name} has no valid moves!`);
+            handleNoMovesForPlayer(player);
             break;
         }
     }
-
-    // Turn will switch automatically when moves run out in toggleVertexSelection
-    // But wait, toggleVertexSelection calls switchTurn if movesInTurn >= maxMovesPerTurn
-    // So we don't need to call it here.
 }
 
 // ... (omitted code) ...
@@ -968,243 +999,72 @@ function checkHexagons() {
 function captureTerritory(playerId) {
     const connectivity = goldbergMesh.geometry.userData.connectivity;
     const faces = connectivity.faces;
-    const edgeToFaces = connectivity.edgeToFaces;
     const meshColors = goldbergMesh.geometry.attributes.color;
     const playerColor = gameState.players[playerId].color;
 
-    // 1. Build Adjacency Graph for this specific player's walls
-    // Two faces are connected if they share an edge that is NOT a "Wall"
-    // A "Wall" is an edge where BOTH vertices are owned by playerId
+    const sim = computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, playerId);
 
-    const visited = new Set();
-    const components = [];
+    for (const faceIdx of sim.capturedFaces) {
+        if (gameState.isGameOver) break;
 
-    for (let i = 0; i < faces.length; i++) {
-        if (visited.has(i)) continue;
-
-        // Start BFS for a new component
-        const component = [];
-        const queue = [i];
-        visited.add(i);
-
-        while (queue.length > 0) {
-            const currentFaceIdx = queue.shift();
-            component.push(currentFaceIdx);
-
-            const currentFace = faces[currentFaceIdx];
-
-            // Check neighbors via edges
-            // face.indices are vertices. We need edges.
-            // We can reconstruct edges from indices: 0-1, 1-2, etc.
-            const indices = currentFace.indices;
-            for (let j = 0; j < indices.length; j++) {
-                const v1 = indices[j];
-                const v2 = indices[(j + 1) % indices.length];
-
-                // Check if this edge is a Wall
-                const owner1 = vertexOwners.get(v1);
-                const owner2 = vertexOwners.get(v2);
-                const isWall = (owner1 === playerId && owner2 === playerId);
-
-                if (!isWall) {
-                    // Not a wall, so we can cross to the neighbor face
-                    const key = v1 < v2 ? `${v1}_${v2}` : `${v2}_${v1}`;
-                    const neighbors = edgeToFaces[key];
-
-                    if (neighbors) {
-                        for (const neighborIdx of neighbors) {
-                            if (neighborIdx !== currentFaceIdx && !visited.has(neighborIdx)) {
-                                visited.add(neighborIdx);
-                                queue.push(neighborIdx);
-                            }
-                        }
-                    }
-                }
+        const currentOwner = faceOwners.get(faceIdx);
+        if (currentOwner !== playerId) {
+            if (currentOwner !== undefined) {
+                gameState.scores[currentOwner]--;
             }
-        }
-        components.push(component);
-    }
+            gameState.scores[playerId]++;
+            faceOwners.set(faceIdx, playerId);
 
-    // 2. Identify Captured Components
-    // A component is captured if it is "small" (e.g., < 50% of total faces)
-    // This assumes the "outside" is the largest component.
+            const face = faces[faceIdx];
+            const range = face.bufferRange;
+            for (let k = 0; k < range.count; k++) {
+                meshColors.setXYZ(range.start + k, playerColor.r, playerColor.g, playerColor.b);
+            }
 
-    const totalFaces = faces.length;
-
-    components.forEach(component => {
-        // If component is small enough, it's enclosed
-        if (component.length < totalFaces / 2) {
-            // Capture all faces in this component
-            component.forEach(faceIdx => {
-                const currentOwner = faceOwners.get(faceIdx);
-
-                if (currentOwner !== playerId) {
-                    // It's a capture (either new or stealing)
-
-                    // If it was owned by someone else, decrement their score
-                    if (currentOwner !== undefined) {
-                        gameState.scores[currentOwner]--;
-                    }
-
-                    // Increment current player's score
-                    gameState.scores[playerId]++;
-
-                    // Update ownership
-                    faceOwners.set(faceIdx, playerId);
-
-                    // Update color
-                    const face = faces[faceIdx];
-                    const range = face.bufferRange;
-                    for (let k = 0; k < range.count; k++) {
-                        meshColors.setXYZ(range.start + k, playerColor.r, playerColor.g, playerColor.b);
-                    }
-
-                    // ALSO capture the vertices (pucks) inside/on this face
-                    face.indices.forEach(vIdx => {
-                        const vOwner = vertexOwners.get(vIdx);
-                        if (vOwner !== playerId) {
-                            vertexOwners.set(vIdx, playerId);
-                            setPointColor(vIdx, playerColor.r, playerColor.g, playerColor.b);
-                            setPuckScale(vIdx, 1); // Ensure visible
-                        }
-                    });
-
-                    // Log Capture
-                    // We only log the capture of the face (land) to avoid spamming for every vertex
-                    // Or we could log "Captured Territory" with stats
-                    const capturedDetails = {
-                        tileId: faceIdx,
-                        vertexCount: face.indices.length,
-                        type: face.type
-                    };
-                    gameLogger.log(gameState.players[playerId], 'CAPTURE_LAND', null, capturedDetails);
-                    updateLogUI();
-
-                    // Check Mystery Box (AFTER capturing vertices, so Bomb can remove them if triggered)
-                    if (face.type === 'pentagon' && mysteryBoxData.has(faceIdx)) {
-                        const instanceId = mysteryBoxData.get(faceIdx);
-                        if (instanceId !== false) { // If not already collected
-                            // Collect Box
-                            openMysteryBox(playerId, faceIdx, instanceId);
-                            mysteryBoxData.set(faceIdx, false); // Mark as collected/gone
-                        }
-                    }
+            face.indices.forEach(vIdx => {
+                const vOwner = vertexOwners.get(vIdx);
+                if (vOwner !== playerId) {
+                    vertexOwners.set(vIdx, playerId);
+                    setPointColor(vIdx, playerColor.r, playerColor.g, playerColor.b);
+                    setPuckScale(vIdx, 1);
                 }
             });
 
-            // Check Win Condition (Threshold)
-            const winThreshold = Math.floor(totalFaces / gameState.players.length) + 1;
-            if (gameState.scores[playerId] >= winThreshold) {
-                gameOver(playerId);
-                return;
+            gameLogger.log(gameState.players[playerId], 'CAPTURE_LAND', null, {
+                tileId: faceIdx,
+                coord: formatTileCoord(connectivity, faceIdx),
+                vertexCount: face.indices.length,
+                type: face.type
+            });
+            updateLogUI();
+
+            // Check Mystery Box (AFTER capturing vertices, so Bomb can remove them if triggered)
+            if (face.type === 'pentagon' && mysteryBoxData.has(faceIdx)) {
+                const instanceId = mysteryBoxData.get(faceIdx);
+                if (instanceId !== false) {
+                    mysteryBoxData.set(faceIdx, false);
+                    openMysteryBox(playerId, faceIdx, instanceId);
+                }
             }
-        }
-    });
-
-    // Check Win Condition (All Pucks Claimed OR All Tiles Claimed)
-    const totalVertices = goldbergMesh.geometry.userData.connectivity.vertices.length;
-
-    const allVerticesClaimed = vertexOwners.size === totalVertices;
-    const allFacesClaimed = faceOwners.size === totalFaces;
-
-    let isGameOver = false;
-
-    if (allFacesClaimed) {
-        isGameOver = true;
-    } else if (allVerticesClaimed) {
-        // If board is full, game is over UNLESS a player can steal a puck to complete a land
-        if (canAnyPlayerCompleteLand()) {
-            console.log("Game continuing: Critical Takeover possible!");
-            isGameOver = false;
-        } else {
-            isGameOver = true;
-        }
-    }
-
-    if (isGameOver) {
-        // Game Over - Check Scores
-        let maxScore = -1;
-        let winnerId = -1;
-
-        let winners = [];
-
-        gameState.scores.forEach((score, idx) => {
-            if (score > maxScore) {
-                maxScore = score;
-                winners = [idx];
-            } else if (score === maxScore) {
-                winners.push(idx);
-            }
-        });
-
-        if (winners.length === 1) {
-            gameOver(winners[0]);
-        } else {
-            gameOver(-1, winners); // Tie
         }
     }
 
     meshColors.needsUpdate = true;
     vertexInstancedMesh.instanceColor.needsUpdate = true;
+
+    const endCheck = evaluateGameEnd(
+        connectivity,
+        vertexOwners,
+        faceOwners,
+        gameState.scores,
+        gameState.players.length,
+        gameState.consecutiveNoMoveTurns || 0
+    );
+    if (endCheck.isGameOver) {
+        gameOver(endCheck.winnerId, endCheck.tiePlayers);
+    }
+
     updateTurnUI();
-}
-
-function isPuckProtected(vIdx, ownerId) {
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const faces = connectivity.faces;
-
-    for (let i = 0; i < faces.length; i++) {
-        const face = faces[i];
-        if (face.indices.includes(vIdx)) {
-            if (faceOwners.get(i) === ownerId) {
-                return true; // Protected by this land
-            }
-        }
-    }
-    return false;
-}
-
-function canAnyPlayerCompleteLand() {
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const faces = connectivity.faces;
-
-    // Iterate all unowned faces
-    for (let fIdx = 0; fIdx < faces.length; fIdx++) {
-        if (faceOwners.has(fIdx)) continue;
-
-        const face = faces[fIdx];
-        // Count owners
-        const owners = new Map(); // PlayerId -> Count
-
-        face.indices.forEach(vIdx => {
-            if (vertexOwners.has(vIdx)) {
-                const owner = vertexOwners.get(vIdx);
-                owners.set(owner, (owners.get(owner) || 0) + 1);
-            }
-        });
-
-        // Use loop to check if any player has N-1
-        for (const [playerId, count] of owners) {
-            if (count === face.indices.length - 1) {
-                // Candidate Found! playerId owns almost all.
-                // Find the missing one (owned by someone else)
-                const missingVIdx = face.indices.find(v => vertexOwners.get(v) !== playerId);
-
-                // If missingVIdx is missing (undefined), it means it's empty? 
-                // But we only call this if allVerticesClaimed is true.
-                // So verify it exists.
-                if (missingVIdx !== undefined && vertexOwners.has(missingVIdx)) {
-                    const victimId = vertexOwners.get(missingVIdx);
-
-                    // Check if Victim is Vulnerable
-                    if (!isPuckProtected(missingVIdx, victimId)) {
-                        return true; // Game Continues!
-                    }
-                }
-            }
-        }
-    }
-    return false;
 }
 
 function gameOver(winnerId, tiePlayers = []) {
@@ -1311,6 +1171,227 @@ function gameOver(winnerId, tiePlayers = []) {
 }
 
 
+function resetFaceColorToDefault(connectivity, faceIdx) {
+    const meshColors = goldbergMesh.geometry.attributes.color;
+    const f = connectivity.faces[faceIdx];
+    const range = f.bufferRange;
+    const baseColor = f.type === 'pentagon'
+        ? new THREE.Color(0xc2b280) // Sand
+        : new THREE.Color(0x006994); // Ocean Blue
+
+    for (let k = 0; k < range.count; k++) {
+        meshColors.setXYZ(range.start + k, baseColor.r, baseColor.g, baseColor.b);
+    }
+}
+
+function detonateTile(targetFaceIdx, actorPlayerId, actionType = 'BOMB_TRIGGERED') {
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const actor = gameState.players[actorPlayerId];
+    const blast = computeBlastArea(connectivity, targetFaceIdx, vertexOwners, faceOwners);
+
+    // 1. Remove pucks on the blasted tile
+    for (const vIdx of blast.removedVertices) {
+        vertexOwners.delete(vIdx);
+        createFlyingPuck(vIdx, connectivity.vertices[vIdx]);
+        setPuckScale(vIdx, 0);
+        setPointColor(vIdx, 0.533, 0.533, 0.533);
+    }
+    vertexInstancedMesh.instanceColor.needsUpdate = true;
+
+    // 2. Unclaim affected faces & adjust scores
+    for (const { faceIdx, prevOwner } of blast.unclaimedFaces) {
+        faceOwners.delete(faceIdx);
+        if (gameState.scores[prevOwner] > 0) {
+            gameState.scores[prevOwner]--;
+        }
+        resetFaceColorToDefault(connectivity, faceIdx);
+    }
+    goldbergMesh.geometry.attributes.color.needsUpdate = true;
+
+    // 3. Explosion FX on 3D Globe + 2D Ortelius Map
+    const centroid = getFaceCentroid(connectivity, targetFaceIdx);
+    createMushroomCloud(centroid);
+    if (orteliusMap) orteliusMap.addRipple(centroid, actionType === 'NUKE_STRIKE' ? '#ff00ff' : '#ff3322', 1400);
+
+    const tileCoord = formatTileCoord(connectivity, targetFaceIdx);
+    const label = actionType === 'NUKE_STRIKE' ? `NUKE ${tileCoord}!` : 'BOMB!';
+    showFloatingText(label, actionType === 'NUKE_STRIKE' ? '#FF00FF' : '#FF2222', centroid);
+
+    gameState.animationDelay = Math.max(gameState.animationDelay, getSpeedProfile().bombDelay);
+
+    gameLogger.log(actor, actionType, targetFaceIdx, {
+        coord: tileCoord,
+        destroyedTiles: blast.unclaimedFaces.length,
+        destroyedPucks: blast.removedVertices.length
+    });
+    updateLogUI();
+    updateTurnUI();
+}
+
+function updateNukeBanner() {
+    let banner = document.getElementById('nuke-target-banner');
+    const isTargeting = gameState && !gameState.isGameOver && gameState.pendingNukePlayerId !== null;
+    const activePlayer = isTargeting ? gameState.players[gameState.pendingNukePlayerId] : null;
+    const showForHuman = isTargeting && activePlayer && activePlayer.type === 'human';
+
+    if (!showForHuman) {
+        if (banner) banner.style.display = 'none';
+        if (renderer && renderer.domElement) renderer.domElement.style.cursor = 'default';
+        return;
+    }
+
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'nuke-target-banner';
+        banner.style.position = 'fixed';
+        banner.style.top = '18px';
+        banner.style.left = '50%';
+        banner.style.transform = 'translateX(-50%)';
+        banner.style.zIndex = '2200';
+        banner.style.background = 'rgba(140, 0, 120, 0.92)';
+        banner.style.border = '3px solid #ff66ff';
+        banner.style.borderRadius = '6px';
+        banner.style.padding = '10px 18px';
+        banner.style.color = '#ffffff';
+        banner.style.fontFamily = "'Press Start 2P', cursive";
+        banner.style.fontSize = '11px';
+        banner.style.textAlign = 'center';
+        banner.style.boxShadow = '4px 4px 0px #000';
+        banner.style.pointerEvents = 'none';
+        document.body.appendChild(banner);
+    }
+
+    banner.innerText = 'NUKE ARMED! Click any tile to strike (ESC to cancel)';
+    banner.style.display = 'block';
+    if (orteliusMap && orteliusMap.visible) orteliusMap.render();
+}
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && gameState && gameState.pendingNukePlayerId !== null) {
+        const cur = gameState.players[gameState.currentPlayerIndex];
+        if (cur && cur.type === 'human') {
+            gameState.pendingNukePlayerId = null;
+            updateNukeBanner();
+            updateTurnUI();
+        }
+    }
+});
+
+function executeNukeStrike(targetFaceIdx) {
+    if (!gameState || gameState.isGameOver || gameState.pendingNukePlayerId === null) return;
+
+    const actorId = gameState.pendingNukePlayerId;
+    const actor = gameState.players[actorId];
+    gameState.pendingNukePlayerId = null;
+    updateNukeBanner();
+
+    if (!actor || !actor.nukes || actor.nukes <= 0) return;
+    actor.nukes--;
+
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const firstV = connectivity.faces[targetFaceIdx].indices[0];
+    if (firstV !== undefined) rotateToVertex(firstV);
+
+    detonateTile(targetFaceIdx, actorId, 'NUKE_STRIKE');
+    showTurnBanner(
+        `${actor.name} NUKED ${formatTileCoord(connectivity, targetFaceIdx)}!`,
+        new THREE.Color(0xff44ff)
+    );
+
+    // Resume turn end if moves are already exhausted
+    if (!gameState.isGameOver && gameState.movesInTurn >= gameState.maxMovesPerTurn) {
+        gameState.isInputLocked = true;
+        setTimeout(() => {
+            if (gameState && !gameState.isGameOver) switchTurn();
+        }, Math.max(250, getSpeedProfile().bombDelay * 0.5));
+    }
+}
+
+function launchTorpedo(playerId) {
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const actor = gameState.players[playerId];
+    const target = pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, playerId);
+
+    if (!target) {
+        gameState.maxMovesPerTurn += 1;
+        gameLogger.log(actor, 'MYSTERY_BOX', null, { result: 'BONUS', message: '+1 MOVE!' });
+        updateLogUI();
+        return;
+    }
+
+    const { vertexIdx, victimId, unclaimedFaces } = target;
+    const victim = gameState.players[victimId];
+    const pos = connectivity.vertices[vertexIdx];
+
+    vertexOwners.delete(vertexIdx);
+    createFlyingPuck(vertexIdx, pos);
+    setPuckScale(vertexIdx, 0);
+    setPointColor(vertexIdx, 0.533, 0.533, 0.533);
+    vertexInstancedMesh.instanceColor.needsUpdate = true;
+
+    for (const { faceIdx, prevOwner } of unclaimedFaces) {
+        faceOwners.delete(faceIdx);
+        if (gameState.scores[prevOwner] > 0) {
+            gameState.scores[prevOwner]--;
+        }
+        resetFaceColorToDefault(connectivity, faceIdx);
+    }
+    if (unclaimedFaces.length > 0) {
+        goldbergMesh.geometry.attributes.color.needsUpdate = true;
+    }
+
+    createTorpedoSplash(pos);
+    if (orteliusMap) orteliusMap.addRipple(pos, '#00eeff', 1300);
+    rotateToVertex(vertexIdx);
+
+    const vCoord = formatVertexCoord(connectivity, vertexIdx);
+    showFloatingText(`TORPEDO! ${vCoord}`, '#00EEFF', pos);
+    showTurnBanner(
+        `TORPEDO! Hit ${victim ? victim.name : `P${victimId + 1}`} at ${vCoord}`,
+        new THREE.Color(0x00eeff)
+    );
+
+    gameLogger.log(actor, 'TORPEDO_STRIKE', vertexIdx, {
+        victimId,
+        coord: vCoord,
+        unclaimedTiles: unclaimedFaces.length
+    });
+    updateLogUI();
+    updateTurnUI();
+}
+
+function createTorpedoSplash(position) {
+    const ringGeo = new THREE.RingGeometry(0.08, 0.16, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x00eeff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    const normal = position.clone().normalize();
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    ring.position.copy(position).add(normal.clone().multiplyScalar(0.06));
+    gameGroup.add(ring);
+
+    const startTime = Date.now();
+    const duration = 900;
+    function animateRing() {
+        const progress = (Date.now() - startTime) / duration;
+        if (progress >= 1) {
+            gameGroup.remove(ring);
+            ringGeo.dispose();
+            ringMat.dispose();
+            return;
+        }
+        const s = 1 + progress * 4.5;
+        ring.scale.set(s, s, 1);
+        ringMat.opacity = 0.9 * (1 - progress);
+        requestAnimationFrame(animateRing);
+    }
+    animateRing();
+}
+
 function openMysteryBox(playerId, faceIdx, instanceId) {
     // Hide the box
     const dummy = new THREE.Object3D();
@@ -1318,119 +1399,51 @@ function openMysteryBox(playerId, faceIdx, instanceId) {
     mysteryBoxMesh.setMatrixAt(instanceId, dummy.matrix);
     mysteryBoxMesh.instanceMatrix.needsUpdate = true;
 
-    // Get Position for UI/FX
     const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const face = connectivity.faces[faceIdx];
-    let centroid = new THREE.Vector3();
-    face.indices.forEach(vIdx => {
-        centroid.add(connectivity.vertices[vIdx]);
-    });
-    centroid.divideScalar(face.indices.length);
-
-    // Random Reward
-    const rand = Math.random();
-    let message = '';
-    let color = '#FFFF00';
-    let type = '';
-
+    const centroid = getFaceCentroid(connectivity, faceIdx);
     const currentPlayer = gameState.players[playerId];
 
-    if (rand < 0.25) {
-        // BOMB!
-        message = 'BOMB!';
-        color = '#FF0000';
-        type = 'BOMB';
-
-        // Log BOMB
-        gameLogger.log(currentPlayer, 'BOMB_TRIGGERED', faceIdx);
-        updateLogUI();
-
-        // Set Delay for Turn Switch
-        gameState.animationDelay = 5000; // 5 seconds
-
-        // 1. Remove Pucks (Visuals: Fly away) & Identify Affected Faces
-        const affectedFaces = new Set();
-        // Always include the bomb's own face
-        affectedFaces.add(faceIdx);
-
-        face.indices.forEach(vIdx => {
-            if (vertexOwners.has(vIdx)) {
-                vertexOwners.delete(vIdx);
-                // Reset logical owner immediately
-
-                // Find all faces connected to this vertex
-                // Since we don't have a direct vertex->face map, we iterate (perf is fine here)
-                connectivity.faces.forEach((f, fIdx) => {
-                    if (f.indices.includes(vIdx)) {
-                        affectedFaces.add(fIdx);
-                    }
-                });
-
-                // Create Flying Debris
-                createFlyingPuck(vIdx, connectivity.vertices[vIdx]);
-
-                // Hide original puck
-                setPuckScale(vIdx, 0);
-
-                // Fix: Reset color to neutral (Gray) so it doesn't show old owner's color on hover
-                setPointColor(vIdx, 0.533, 0.533, 0.533); // 0x888888 approx
-            }
-        });
-        vertexInstancedMesh.instanceColor.needsUpdate = true;
-
-        // 2. Reset Land (Unclaim Affected Faces)
-        const meshColors = goldbergMesh.geometry.attributes.color;
-
-        affectedFaces.forEach(fIdx => {
-            if (faceOwners.has(fIdx)) {
-                const ownerId = faceOwners.get(fIdx);
-                faceOwners.delete(fIdx);
-
-                // Decrement Score
-                if (gameState.scores[ownerId] > 0) {
-                    gameState.scores[ownerId]--;
-                }
-
-                // Reset Color
-                const f = connectivity.faces[fIdx];
-                const range = f.bufferRange;
-                let baseColor;
-
-                if (f.type === 'pentagon') {
-                    baseColor = new THREE.Color(0xc2b280); // Sand
-                } else {
-                    baseColor = new THREE.Color(0x006994); // Ocean Blue
-                }
-
-                for (let k = 0; k < range.count; k++) {
-                    meshColors.setXYZ(range.start + k, baseColor.r, baseColor.g, baseColor.b);
-                }
-            }
-        });
-        meshColors.needsUpdate = true;
-
-        // 3. Explosion FX (Mushroom Cloud)
-        createMushroomCloud(centroid);
-    } else {
-        // BONUS!
-        const bonusMoves = Math.floor(Math.random() * 3) + 1; // 1, 2, or 3
-        message = `+${bonusMoves} TURNS!`;
-        color = '#00FF00'; // Green
-        type = 'BONUS';
-
-        gameState.maxMovesPerTurn += bonusMoves;
+    // Check if any opponent has pucks on the board (for Torpedo eligibility)
+    let hasOpponentPucks = false;
+    for (const owner of vertexOwners.values()) {
+        if (owner !== playerId) {
+            hasOpponentPucks = true;
+            break;
+        }
     }
 
-    // Floating Text (Projected to Screen)
-    showFloatingText(message, color, centroid);
+    const reward = rollMysteryBoxReward({ hasOpponentPucks });
+
+    if (reward.type === 'BOMB') {
+        detonateTile(faceIdx, playerId, 'BOMB_TRIGGERED');
+        return;
+    }
+
+    if (reward.type === 'BONUS') {
+        gameState.maxMovesPerTurn += reward.moveDelta;
+        showFloatingText(reward.message, reward.color, centroid);
+        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: 'BONUS', message: reward.message });
+    } else if (reward.type === 'PENALTY') {
+        gameState.maxMovesPerTurn = Math.max(gameState.movesInTurn, gameState.maxMovesPerTurn + reward.moveDelta);
+        showFloatingText(reward.message, reward.color, centroid);
+        showTurnBanner(`${currentPlayer.name}: ${reward.message}`, new THREE.Color(0xff8800));
+        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: 'PENALTY', message: reward.message });
+    } else if (reward.type === 'TORPEDO') {
+        showFloatingText(reward.message, reward.color, centroid);
+        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: 'TORPEDO', message: reward.message });
+        launchTorpedo(playerId);
+    } else if (reward.type === 'NUKE') {
+        currentPlayer.nukes = (currentPlayer.nukes || 0) + 1;
+        showFloatingText('NUKE SAVED!', reward.color, centroid);
+        showTurnBanner(`${currentPlayer.name} gained a NUKE!`, new THREE.Color(0xff66ff));
+        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, {
+            result: 'NUKE',
+            message: `Saved NUKE (total: ${currentPlayer.nukes})`
+        });
+    }
 
     updateTurnUI();
-
-    // Log Mystery Box Result if not Bomb (Bombs are logged above)
-    if (type !== 'BOMB') {
-        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: type, message: message });
-        updateLogUI();
-    }
+    updateLogUI();
 }
 
 function createFlyingPuck(vIdx, position) {
@@ -1459,7 +1472,7 @@ function createFlyingPuck(vIdx, position) {
         const progress = elapsed / duration;
 
         if (progress >= 1) {
-            scene.remove(mesh);
+            gameGroup.remove(mesh);
             geometry.dispose();
             material.dispose();
             return;
@@ -1749,23 +1762,57 @@ function updateTurnUI() {
         }
     }
 
-    const movesLeft = gameState.maxMovesPerTurn - gameState.movesInTurn;
+    const movesLeft = Math.max(0, gameState.maxMovesPerTurn - gameState.movesInTurn);
 
     let scoresHtml = '';
     gameState.players.forEach((p, idx) => {
         if (p) {
-            scoresHtml += `<div style="color:#${p.color.getHexString()}">${p.name}: ${gameState.scores[idx]}</div>`;
+            const nukeTag = p.nukes > 0
+                ? ` <span style="color:#ff66ff; font-size:11px;">[NUKE×${p.nukes}]</span>`
+                : '';
+            scoresHtml += `<div style="color:#${p.color.getHexString()}">${p.name}: ${gameState.scores[idx]}${nukeTag}</div>`;
         }
     });
+
+    const extraStatusHtml = gameState.pendingNukePlayerId !== null
+        ? `<div style="margin-top:8px; color:#ff66ff;">NUKE ARMED!</div>`
+        : gameState.noMovesNotice
+            ? `<div style="margin-top:8px; color:#ff7744;">${gameState.noMovesNotice}</div>`
+            : '';
 
     ui.innerHTML = `
         <div>Turn: <span style="color:#${currentPlayer.color.getHexString()}">${currentPlayer.name}</span></div>
         <div>Moves left: ${movesLeft}</div>
         <div style="margin-top: 10px; color: #ffcc00;">Tiles left: ${tilesLeft}</div>
+        ${extraStatusHtml}
         <br>
         <div>Scores:</div>
         ${scoresHtml}
     `;
+
+    // Show Nuke button whenever the active human player has saved nukes
+    const nukeBtn = document.getElementById('nuke-btn');
+    if (nukeBtn) {
+        const canUseNuke = !gameState.isGameOver && !gameState.isInputLocked && currentPlayer.type === 'human' && (currentPlayer.nukes || 0) > 0;
+        const isArmed = gameState.pendingNukePlayerId === currentPlayer.id;
+        nukeBtn.style.display = (canUseNuke || isArmed) ? 'inline-block' : 'none';
+        nukeBtn.innerText = isArmed ? 'CANCEL NUKE' : `NUKE (${currentPlayer.nukes || 0})`;
+        nukeBtn.style.background = isArmed ? '#990066' : '#550055';
+        nukeBtn.style.borderColor = isArmed ? '#ff88ff' : '#ff44ff';
+    }
+
+    // Show Pass button for human players on a full board so they can never deadlock
+    const passBtn = document.getElementById('pass-turn-btn');
+    if (passBtn && goldbergMesh && goldbergMesh.geometry) {
+        const connectivity = goldbergMesh.geometry.userData.connectivity;
+        const boardFull = connectivity && vertexOwners.size === connectivity.vertices.length;
+        const canPass = !gameState.isGameOver && currentPlayer.type === 'human' && boardFull && gameState.pendingNukePlayerId === null;
+        passBtn.style.display = canPass ? 'inline-block' : 'none';
+    }
+
+    if (orteliusMap && orteliusMap.visible) {
+        orteliusMap.render();
+    }
 }
 
 function createControlsUI(musicUrl) {
@@ -1775,6 +1822,70 @@ function createControlsUI(musicUrl) {
         controls.id = 'controls-ui';
         document.body.appendChild(controls);
     }
+    controls.innerHTML = '';
+
+    // Globe / Ortelius 2D Map toggle button
+    const mapBtn = document.createElement('button');
+    mapBtn.id = 'map-toggle-btn';
+    mapBtn.innerText = (orteliusMap && orteliusMap.visible) ? 'GLOBE' : 'MAP';
+    mapBtn.title = 'Switch between 3D Globe and Ortelius Oval 2D Map';
+    mapBtn.addEventListener('click', () => {
+        if (!orteliusMap) return;
+        const isMap = orteliusMap.toggle();
+        mapBtn.innerText = isMap ? 'GLOBE' : 'MAP';
+        mapBtn.style.color = isMap ? '#ffcc00' : 'white';
+    });
+    controls.appendChild(mapBtn);
+
+    // Built-in Game Log drawer toggle button
+    const logBtn = document.createElement('button');
+    logBtn.id = 'log-toggle-btn';
+    logBtn.innerText = 'LOG';
+    logBtn.title = 'Toggle Game Log & JSON Export';
+    if (logDrawer && logDrawer.isOpen) logBtn.style.color = '#ffcc00';
+    logBtn.addEventListener('click', () => {
+        if (!logDrawer) return;
+        const open = logDrawer.toggle();
+        logBtn.style.color = open ? '#ffcc00' : 'white';
+    });
+    controls.appendChild(logBtn);
+
+    // Saved Nuke arm/cancel button (shown on human player's turn when they hold >= 1 Nuke)
+    const nukeBtn = document.createElement('button');
+    nukeBtn.id = 'nuke-btn';
+    nukeBtn.innerText = 'NUKE (0)';
+    nukeBtn.title = 'Arm a saved Nuke and click any tile to strike (saveable across turns)';
+    nukeBtn.style.display = 'none';
+    nukeBtn.style.color = '#ff88ff';
+    nukeBtn.addEventListener('click', () => {
+        if (!gameState || gameState.isGameOver) return;
+        const cur = gameState.players[gameState.currentPlayerIndex];
+        if (!cur || cur.type !== 'human') return;
+        if (gameState.pendingNukePlayerId === cur.id) {
+            gameState.pendingNukePlayerId = null;
+        } else if ((cur.nukes || 0) > 0) {
+            gameState.pendingNukePlayerId = cur.id;
+        }
+        updateNukeBanner();
+        updateTurnUI();
+    });
+    controls.appendChild(nukeBtn);
+
+    // Pass Turn button (shown on full boards when human has no productive move)
+    const passBtn = document.createElement('button');
+    passBtn.id = 'pass-turn-btn';
+    passBtn.innerText = 'PASS';
+    passBtn.title = 'Skip turn when no moves remain';
+    passBtn.style.display = 'none';
+    passBtn.style.color = '#ffaa44';
+    passBtn.addEventListener('click', () => {
+        if (!gameState || gameState.isGameOver) return;
+        const cur = gameState.players[gameState.currentPlayerIndex];
+        if (cur && cur.type === 'human') {
+            handleNoMovesForPlayer(cur);
+        }
+    });
+    controls.appendChild(passBtn);
 
     // Only add Mute button if music is playing
     if (musicUrl) {
@@ -2134,34 +2245,69 @@ function startGame() {
     document.getElementById('menu-btn').style.display = 'flex'; // Show Menu Button
 
     // Start Game
-    initGame(players, movesPerTurn, musicUrl);
+    launchMatch({ mapSize, movesPerTurn, musicUrl, players });
+}
 
-    // Init Logger
-    gameLogger.reset();
+function launchMatch({ mapSize = 'Medium', movesPerTurn = 3, musicUrl = '', players = null, speed = null } = {}) {
+    if (speed) {
+        window.__landGameSpeed = speed;
+    }
+
+    const existingGameOver = document.getElementById('game-over-screen');
+    if (existingGameOver) existingGameOver.remove();
+
+    const resolvedPlayers = (players || []).map((p, i) => ({
+        id: i,
+        name: p.name || `Player ${i + 1}`,
+        color: p.color instanceof THREE.Color ? p.color : new THREE.Color(p.color || colorPalette[i % colorPalette.length]),
+        lastPuckIndex: null,
+        type: p.type || 'human',
+        difficulty: p.difficulty || 'medium',
+        nukes: 0
+    }));
+
+    params.mapSize = mapSize;
+    params.playerCount = resolvedPlayers.length;
+
+    setupScreen.style.display = 'none';
+    document.getElementById('menu-btn').style.display = 'flex';
+
+    initGame(resolvedPlayers, movesPerTurn, musicUrl);
+
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
     const gameLoggerDetails = {
         mapSize: params.mapSize,
         hexCount: params.hexCount,
+        totalFaces: connectivity ? connectivity.faces.length : 0,
+        totalVertices: connectivity ? connectivity.vertices.length : 0,
         maxMoves: movesPerTurn,
         music: musicUrl
     };
+    gameLogger.reset(gameLoggerDetails, resolvedPlayers);
     gameLogger.log(null, 'GAME_START', null, gameLoggerDetails);
     updateLogUI();
+    return gameLogger.gameId;
 }
 
 function initGame(players, movesPerTurn, musicUrl) {
+    const resolvedMoves = movesPerTurn || parseInt(document.getElementById('moves-per-turn').value) || 3;
     // Initialize Game State
     gameState = {
         players: players,
         currentPlayerIndex: 0,
         movesInTurn: 0,
-        maxMovesPerTurn: parseInt(document.getElementById('moves-per-turn').value) || 3,
-        defaultMaxMovesPerTurn: parseInt(document.getElementById('moves-per-turn').value) || 3,
-        scores: new Array(players.length).fill(0), // Changed playerCount to players.length for consistency
+        maxMovesPerTurn: resolvedMoves,
+        defaultMaxMovesPerTurn: resolvedMoves,
+        scores: new Array(players.length).fill(0),
         pucksPlacedInTurn: new Set(),
         animationDelay: 0,
-        isInputLocked: false, // New: Lock input during turn switch
-        isGameOver: false
+        isInputLocked: false,
+        isGameOver: false,
+        pendingNukePlayerId: null,
+        consecutiveNoMoveTurns: 0,
+        noMovesNotice: ''
     };
+    updateNukeBanner();
     isAutoRotating = true;
     if (interactionTimeout) clearTimeout(interactionTimeout);
 
@@ -2238,18 +2384,93 @@ function initGame(players, movesPerTurn, musicUrl) {
         console.log("Graph connectivity verified: All faces have correct neighbor counts.");
     }
 
+    const startTiming = getSpeedProfile();
     setTimeout(() => {
+        if (!gameState || gameState.isGameOver) return;
         const firstPlayer = gameState.players[gameState.currentPlayerIndex];
         showTurnBanner(`${firstPlayer.name}'s Turn`, firstPlayer.color);
 
         // Fix: Check if first player is AI and trigger turn
         setTimeout(() => {
+            if (!gameState || gameState.isGameOver) return;
             if (firstPlayer.type === 'ai') {
                 handleAITurn(firstPlayer);
             }
-        }, 1200); // 1.2s Banner Duration matches switchTurn logic
-    }, 2500);
+        }, startTiming.turnBannerDelay);
+    }, startTiming.startupDelay);
 }
+
+// Programmatic control & URL autoplay for integrated browser testing
+window.__landGame = {
+    startMatch(options = {}) {
+        const defaultPlayers = [
+            { name: 'AI-1', type: 'ai', difficulty: 'hard', color: colorPalette[0] },
+            { name: 'AI-2', type: 'ai', difficulty: 'medium', color: colorPalette[1] }
+        ];
+        return launchMatch({
+            mapSize: options.mapSize || 'Small',
+            movesPerTurn: options.movesPerTurn || 3,
+            musicUrl: options.musicUrl || '',
+            speed: options.speed || 'fast',
+            players: options.players || defaultPlayers
+        });
+    },
+    setSpeed(mode) {
+        window.__landGameSpeed = mode;
+    },
+    getState() {
+        const connectivity = goldbergMesh ? goldbergMesh.geometry.userData.connectivity : null;
+        return {
+            gameId: gameLogger.gameId,
+            status: gameLogger.status,
+            isGameOver: gameState ? gameState.isGameOver : false,
+            turn: gameLogger.turnNumber,
+            currentPlayerIndex: gameState ? gameState.currentPlayerIndex : -1,
+            scores: gameState ? [...gameState.scores] : [],
+            players: gameState ? gameState.players.map(p => ({ id: p.id, name: p.name, type: p.type, difficulty: p.difficulty })) : [],
+            totalFaces: connectivity ? connectivity.faces.length : 0,
+            totalVertices: connectivity ? connectivity.vertices.length : 0,
+            claimedFaces: faceOwners.size,
+            claimedVertices: vertexOwners.size,
+            eventCount: gameLogger.getHistory().length,
+            summary: gameLogger.summary
+        };
+    },
+    flushLogs() {
+        return gameLogger.flush();
+    }
+};
+
+// Optional URL autoplay: ?autoplay=1&map=Small&moves=3&p1=ai:hard&p2=ai:easy&speed=fast
+(function checkAutoplay() {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('autoplay') !== '1') return;
+    const parsePlayer = (spec, idx) => {
+        const [rawType, rawDiff] = String(spec || 'ai:medium').split(':');
+        const type = rawType === 'human' ? 'human' : 'ai';
+        const difficulty = rawDiff || 'medium';
+        return {
+            name: type === 'ai' ? `P${idx + 1} (${difficulty})` : `Player ${idx + 1}`,
+            type,
+            difficulty,
+            color: colorPalette[idx % colorPalette.length]
+        };
+    };
+    const players = [];
+    for (let i = 1; i <= 4; i++) {
+        const spec = q.get(`p${i}`);
+        if (spec) players.push(parsePlayer(spec, i - 1));
+    }
+    if (players.length < 2) {
+        players.push(parsePlayer('ai:hard', 0), parsePlayer('ai:medium', 1));
+    }
+    const mapSize = q.get('map') || 'Small';
+    const movesPerTurn = parseInt(q.get('moves') || '3', 10) || 3;
+    const speed = q.get('speed') || 'fast';
+    setTimeout(() => {
+        window.__landGame.startMatch({ mapSize, movesPerTurn, players, speed });
+    }, 50);
+})();
 
 // Resize Handler
 window.addEventListener('resize', () => {
@@ -2355,7 +2576,30 @@ createStarfield();
 const gameGroup = new THREE.Group();
 scene.add(gameGroup);
 
-// ... (existing code) ...
+// Modular UI components (3D AI move trail, Ortelius Oval 2D Map, Game Log Drawer)
+const aiMoveTrail = new AIMoveTrail3D(gameGroup);
+
+const logDrawer = new LogDrawer({
+    gameLogger,
+    getContext: () => ({
+        players: gameState ? gameState.players : [],
+        connectivity: goldbergMesh && goldbergMesh.geometry ? goldbergMesh.geometry.userData.connectivity : null
+    })
+});
+
+const orteliusMap = new OrteliusMapView({
+    onVertexClick: (vIdx) => toggleVertexSelection(vIdx),
+    onTileClick: (faceIdx) => executeNukeStrike(faceIdx),
+    getState: () => ({
+        connectivity: goldbergMesh && goldbergMesh.geometry ? goldbergMesh.geometry.userData.connectivity : null,
+        vertexOwners,
+        faceOwners,
+        mysteryBoxData,
+        players: gameState ? gameState.players : [],
+        aiMoveTrail: aiMoveTrail.getEntries(),
+        isNukeTargeting: Boolean(gameState && !gameState.isGameOver && gameState.pendingNukePlayerId !== null)
+    })
+});
 
 // Animation Loop
 function animate() {
@@ -2384,9 +2628,6 @@ function animate() {
 
         // Auto-Rotation
         if (isAutoRotating) {
-            // Rotate the GAME GROUP, not the camera
-            // This ensures the background (stars) stays static relative to the camera's orbit
-            // but the sphere spins.
             gameGroup.rotation.y += 0.001;
         }
     }
@@ -2396,117 +2637,9 @@ function animate() {
 
 animate();
 
-// Game Log UI
+// Game Log UI (delegated to modular LogDrawer)
 function updateLogUI() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const debugMode = urlParams.get('debug') === '1';
-
-    let logPanel = document.getElementById('game-log-panel');
-
-    if (!debugMode) {
-        if (logPanel) {
-            logPanel.style.display = 'none';
-        }
-        return;
+    if (logDrawer) {
+        logDrawer.render();
     }
-
-    if (!logPanel) {
-        logPanel = document.createElement('div');
-        logPanel.id = 'game-log-panel';
-        logPanel.style.position = 'absolute';
-        logPanel.style.bottom = '10px';
-        logPanel.style.left = '10px';
-        logPanel.style.width = '500px';
-        logPanel.style.height = '200px';
-        logPanel.style.background = 'rgba(0, 0, 0, 0.7)';
-        logPanel.style.border = 'none'; // Removed border
-        logPanel.style.color = '#fff';
-        logPanel.style.fontFamily = 'monospace';
-        logPanel.style.fontSize = '12px';
-        logPanel.style.overflowY = 'auto';
-        logPanel.style.padding = '5px';
-        logPanel.style.zIndex = '1000';
-        logPanel.style.pointerEvents = 'auto'; // Allow scrolling
-        document.body.appendChild(logPanel);
-    }
-    logPanel.style.display = 'block';
-
-    const history = gameLogger.getHistory();
-    // Show last 50 events
-
-    logPanel.innerHTML = '';
-    history.forEach(event => {
-        const line = document.createElement('div');
-        line.style.marginBottom = '2px';
-
-        const time = event.timestamp.toLocaleTimeString([], { hour12: false });
-
-        let playerLabel = "System";
-        let playerColor = 'aaaaaa';
-        let typeInfo = "";
-
-        if (event.playerIndex !== null && gameState && gameState.players) {
-            const p = gameState.players.find(pl => pl.id === event.playerIndex);
-            if (p) {
-                playerColor = p.color.getHexString();
-                playerLabel = `P${p.id + 1}`;
-                if (p.type === 'ai') {
-                    // AI-1, AI-2, etc. (Difficulty is string "1", "2")
-                    typeInfo = ` (AI-${p.difficulty || '?'})`;
-                } else {
-                    typeInfo = ""; // Human doesn't need extra label per request? Or maybe (Human)? Request said "(AI-1)" if AI.
-                }
-            }
-        }
-
-        // Format Details
-        // Format: command (ID) result
-        // Event action is "Command"
-        // Target Index is "ID"
-        // Details is "result"
-
-        let detailsString = "";
-
-        // Construct Result String from details
-        if (event.details) {
-            if (event.details.message) detailsString += `${event.details.message}`;
-            else if (event.details.result) detailsString += `${event.details.result}`;
-
-            if (event.action === 'GAME_START') detailsString += `Map:${event.details.mapSize}`;
-            if (event.action === 'GAME_OVER') {
-                if (event.details.winner !== -1 && event.details.winner !== undefined) {
-                    detailsString += `Winner:P${event.details.winner + 1} Score:${event.details.scores ? event.details.scores[event.details.winner] : '?'}`;
-                } else if (event.details.ties && event.details.ties.length > 0) {
-                    detailsString += `Tie! Scores:${event.details.scores ? event.details.scores[0] : '?'}`;
-                }
-            }
-
-            // Tile ID handling:
-            // "command (ID)" - user wants ID in parens after command.
-            // But we have targetIndex in event.targetIndex usually.
-            // If Captured Land, we stored tileId in details.tileId.
-            // Let's normalize ID.
-        }
-
-        let idString = "";
-        if (event.targetIndex !== null) {
-            idString = `(${event.targetIndex})`;
-        } else if (event.details && event.details.tileId !== undefined) {
-            idString = `(${event.details.tileId})`;
-        }
-
-        line.innerHTML = `
-            <span style="color:#888">${time}</span> 
-            <span style="color:#${playerColor}; font-weight:bold">${playerLabel}${typeInfo}</span>: 
-            ${event.action} ${idString} ${detailsString}
-        `;
-        logPanel.appendChild(line);
-    });
-
-    // Auto-scroll to top (since we render newest at top? No, logic above just appends)
-    // If we append, the last item is at bottom.
-    // "unshift" in GameLogger puts newest at index 0.
-    // So forEach iterates newest first.
-    // So newest is at top.
-    logPanel.scrollTop = 0;
 }
