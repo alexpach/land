@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.1.0] - 2026-12-10
+- **Ortelius Oval 2D Map View**: Toggle anytime between the 3D Globe and an interactive flat Ortelius Oval projection map (drag horizontally to shift the central meridian).
+- **Strategic AI Overhaul**: Rebuilt Easy, Medium, and Hard AI opponents using cached sphere adjacency graphs, exact flood-fill enclosure simulation, and time-boxed Monte Carlo rollout search on Hard.
+- **New Mystery Box Surprises**: Added Negative Moves (-1 or -2 moves), Torpedoes (underwater strike destroying a random opponent puck), and saveable Nukes (store Nukes in your inventory and launch at any tile on any of your turns).
+- **Deadlock Prevention**: Automatically detects when a player has no legal moves left, clearly announces it, and skips or concludes the match cleanly (plus a Pass button on full boards).
+- **Game Log & JSON Export**: Added a toggleable in-game Log drawer with readable tile/vertex coordinates (`P01`, `H14`, `V042`) and one-click JSON download.
+- **Subtle AI Move Glow**: Added a soft surface glow highlighting the AI's previous turn moves on both the 3D Globe and 2D Map.
+- **Compact Player Setup**: Combined player color and Human/AI difficulty selection into clickable tiles with 16 colors.
+- **Updated Rules & Modular Engine**: Refreshed Game Rules to cover multi-tile enclosures, new Mystery Box rewards, and 2D Map controls; extracted core rules, AI, and UI into modular tested components.
+
 ## [1.0.5] - 2025-11-30
 - **Changes Page**: Added a new `/changes` page to view the changelog in-game. Linked from the version number.
 - **Deployment Fix**: Fixed issue where `rules` and `changes` pages were 404ing on production by ensuring they are copied to the build folder.
