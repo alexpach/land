@@ -11,9 +11,11 @@ import {
     chooseBestNukeTarget,
     evaluateBestNukeTarget,
     getPlayerValidMoves,
-    evaluateGameEnd
+    evaluateGameEnd,
+    applyMovePenalty,
+    resolveTurnMaxMoves
 } from './game/GameEngine.js';
-import { projectOrtelius, wrapLongitude } from './ui/OrteliusMapView.js';
+import { projectOrtelius, wrapLongitude, rotateSpherePoint, buildOrteliusFacePolygons } from './ui/OrteliusMapView.js';
 import { GameLogger } from './game/GameLogger.js';
 
 function createSmallBoard() {
@@ -173,6 +175,88 @@ describe('AIEngine', () => {
         expect(move).not.toBe(pentCloseV);
         expect(move).toBe(safeCloseV);
     });
+
+    it('shatters an opponent multi-tile hollow ring when our blocker is vulnerable to takeover', () => {
+        const connectivity = createSmallBoard();
+        const graph = buildBoardGraph(connectivity);
+
+        // Build a 3-face cluster (center face + 2 of its neighbors) and find its outer boundary
+        const f0 = connectivity.faces.findIndex(f => f.type === 'pentagon');
+        const cluster = [f0, graph.faceNeighbors[f0][0].neighbor, graph.faceNeighbors[f0][1].neighbor];
+        const clusterSet = new Set(cluster);
+
+        // Outer boundary vertices are vertices belonging to a cluster face AND at least one non-cluster face
+        const boundaryVerts = new Set();
+        for (const f of cluster) {
+            for (const v of graph.faceVertices[f]) {
+                if (graph.vertexToFaces[v].some(adj => !clusterSet.has(adj))) {
+                    boundaryVerts.add(v);
+                }
+            }
+        }
+        const boundary = Array.from(boundaryVerts);
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        // Player 1 owns all boundary vertices except one gap, where Player 0 placed a vulnerable blocker
+        const gapV = boundary[0];
+        for (let i = 1; i < boundary.length; i++) {
+            vertexOwners.set(boundary[i], 1);
+        }
+        vertexOwners.set(gapV, 0);
+
+        const move = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, playerId: 0,
+            difficulty: 'hard', movesRemaining: 3, players: [{ id: 0 }, { id: 1 }], scores: [0, 0]
+        });
+        // Hard AI must steal one of Player 1's vulnerable boundary pucks to break the ring
+        expect(vertexOwners.get(move)).toBe(1);
+        expect(boundary).toContain(move);
+    });
+
+    it('steals a vulnerable opponent blocker mid-game to close a multi-tile loop', () => {
+        const connectivity = createSmallBoard();
+        const graph = buildBoardGraph(connectivity);
+
+        const f1 = connectivity.faces.findIndex(f => f.type === 'hexagon');
+        const f2 = graph.faceNeighbors[f1][0].neighbor;
+        const cluster = [f1, f2];
+        const clusterSet = new Set(cluster);
+
+        const boundary = [];
+        for (const f of cluster) {
+            for (const v of graph.faceVertices[f]) {
+                if (graph.vertexToFaces[v].some(adj => !clusterSet.has(adj)) && !boundary.includes(v)) {
+                    boundary.push(v);
+                }
+            }
+        }
+
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        // Give Player 0 one unrelated owned face so myLandCount > 0 (mid-game)
+        const unrelatedFace = connectivity.faces.findIndex((f, idx) =>
+            !clusterSet.has(idx) && f.indices.every(v => !boundary.includes(v))
+        );
+        faceOwners.set(unrelatedFace, 0);
+        for (const v of graph.faceVertices[unrelatedFace]) {
+            vertexOwners.set(v, 0);
+        }
+
+        // Player 0 owns the whole 2-tile loop boundary except 1 vertex blocked by a vulnerable Player 1 puck
+        const blocker = boundary[0];
+        for (let i = 1; i < boundary.length; i++) {
+            vertexOwners.set(boundary[i], 0);
+        }
+        vertexOwners.set(blocker, 1);
+
+        const move = chooseAIMove({
+            connectivity, vertexOwners, faceOwners, playerId: 0,
+            difficulty: 'hard', movesRemaining: 2, players: [{ id: 0 }, { id: 1 }], scores: [1, 0]
+        });
+        expect(move).toBe(blocker);
+    });
 });
 
 describe('GameEngine', () => {
@@ -261,6 +345,64 @@ describe('GameEngine', () => {
         expect(end.isGameOver).toBe(true);
         expect(end.winnerId).toBe(1);
     });
+
+    it('carries negative move penalty over to next turn when no moves remain in current turn', () => {
+        // 0 moves remaining in current turn (3/3 used) -> full carryover of 1 to next turn
+        const penEnd = applyMovePenalty(3, 3, 1);
+        expect(penEnd.newMaxMoves).toBe(3);
+        expect(penEnd.appliedNow).toBe(0);
+        expect(penEnd.carryover).toBe(1);
+
+        // 2 moves remaining (1/3 used) -> applied immediately, no carryover
+        const penMid = applyMovePenalty(1, 3, 1);
+        expect(penMid.newMaxMoves).toBe(2);
+        expect(penMid.appliedNow).toBe(1);
+        expect(penMid.carryover).toBe(0);
+
+        // Next turn applies carried-over penalty (3 -> 2), always keeping at least 1 move
+        const nextBudget = resolveTurnMaxMoves(3, penEnd.carryover);
+        expect(nextBudget.maxMoves).toBe(2);
+        expect(nextBudget.appliedPenalty).toBe(1);
+        expect(nextBudget.remainingPenalty).toBe(0);
+
+        // Heavy stacked penalty leaves at least 1 move and carries remainder
+        const stacked = resolveTurnMaxMoves(3, 3);
+        expect(stacked.maxMoves).toBe(1);
+        expect(stacked.appliedPenalty).toBe(2);
+        expect(stacked.remainingPenalty).toBe(1);
+    });
+
+    it('orders enclosed capture components smallest-first so majority win stops before sweeping the back hemisphere', () => {
+        const connectivity = createSmallBoard();
+        const graph = buildBoardGraph(connectivity);
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        // Grow a connected 21-tile continent for Player 0 via BFS from face 0
+        const continent = [0];
+        const inCont = new Set([0]);
+        for (let i = 0; i < continent.length && continent.length < 21; i++) {
+            for (const e of graph.faceNeighbors[continent[i]]) {
+                if (!inCont.has(e.neighbor) && continent.length < 21) {
+                    inCont.add(e.neighbor);
+                    continent.push(e.neighbor);
+                }
+            }
+        }
+        for (const f of continent) {
+            faceOwners.set(f, 0);
+            for (const v of graph.faceVertices[f]) vertexOwners.set(v, 0);
+        }
+
+        // Complete one adjacent 22nd tile so both the 1-tile capture AND the 20-tile back hemisphere are enclosed
+        const nextFace = graph.faceNeighbors[continent[continent.length - 1]].find(e => !inCont.has(e.neighbor)).neighbor;
+        for (const v of graph.faceVertices[nextFace]) vertexOwners.set(v, 0);
+
+        const sim = simulateCaptures(graph, vertexOwners, faceOwners, 0, []);
+        expect(sim.capturedComponents.length).toBeGreaterThanOrEqual(2);
+        expect(sim.capturedComponents[0]).toEqual([nextFace]);
+        expect(sim.capturedComponents[0].length).toBe(1);
+    });
 });
 
 describe('OrteliusMapView projection', () => {
@@ -285,6 +427,52 @@ describe('OrteliusMapView projection', () => {
 
         // Longitude wrapping
         expect(wrapLongitude(Math.PI * 1.5)).toBeCloseTo(-Math.PI / 2, 6);
+    });
+
+    it('rotates sphere points obliquely by both yaw (left/right) and pitch (up/down)', () => {
+        // Pitching +PI/2 tilts the North Pole (0, 1, 0) down to the front center (0, 0, 1)
+        const pitchedNorth = rotateSpherePoint({ x: 0, y: 1, z: 0 }, 0, Math.PI / 2);
+        expect(pitchedNorth.x).toBeCloseTo(0, 6);
+        expect(pitchedNorth.y).toBeCloseTo(0, 6);
+        expect(pitchedNorth.z).toBeCloseTo(1, 6);
+
+        // Pitching -PI/2 brings the South Pole (0, -1, 0) to front center (0, 0, 1)
+        const pitchedSouth = rotateSpherePoint({ x: 0, y: -1, z: 0 }, 0, -Math.PI / 2);
+        expect(pitchedSouth.x).toBeCloseTo(0, 6);
+        expect(pitchedSouth.y).toBeCloseTo(0, 6);
+        expect(pitchedSouth.z).toBeCloseTo(1, 6);
+
+        // Yawing by PI/2 rotates front equator (0, 0, 1) to (-1, 0, 0)
+        const yawed = rotateSpherePoint({ x: 0, y: 0, z: 1 }, Math.PI / 2, 0);
+        expect(yawed.x).toBeCloseTo(-1, 6);
+        expect(yawed.y).toBeCloseTo(0, 6);
+        expect(yawed.z).toBeCloseTo(0, 6);
+    });
+
+    it('closes polar-cap faces cleanly to the top/bottom oval rim with no cropping gap', () => {
+        const connectivity = createSmallBoard();
+        // Test at default orientation and an oblique tilt
+        for (const [yaw, pitch] of [[0, 0], [0.35, 0.42], [-0.8, -0.6]]) {
+            const vRot = connectivity.vertices.map(v => rotateSpherePoint(v, yaw, pitch));
+            let northCaps = 0;
+            let southCaps = 0;
+            for (const face of connectivity.faces) {
+                const res = buildOrteliusFacePolygons(face.indices.map(i => vRot[i]), 8);
+                expect(res.fillPolys.length).toBeGreaterThanOrEqual(1);
+                if (res.enclosesPole === 1) {
+                    northCaps++;
+                    const ys = res.fillPolys[0].map(p => p.y);
+                    expect(Math.max(...ys)).toBeCloseTo(Math.PI / 2, 5);
+                } else if (res.enclosesPole === -1) {
+                    southCaps++;
+                    const ys = res.fillPolys[0].map(p => p.y);
+                    expect(Math.min(...ys)).toBeCloseTo(-Math.PI / 2, 5);
+                }
+            }
+            expect(northCaps).toBeLessThanOrEqual(1);
+            expect(southCaps).toBeLessThanOrEqual(1);
+            expect(northCaps + southCaps).toBeGreaterThanOrEqual(1);
+        }
     });
 });
 

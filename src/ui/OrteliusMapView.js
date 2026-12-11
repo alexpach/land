@@ -19,6 +19,28 @@ export function wrapLongitude(lon) {
 }
 
 /**
+ * Rotate a 3D point on the sphere by yaw (around Y, longitude shift)
+ * and pitch (around X, latitude tilt) for oblique Ortelius map panning.
+ */
+export function rotateSpherePoint(v, yaw = 0, pitch = 0) {
+    // 1. Yaw around Y axis (left/right longitude shift)
+    const cy = Math.cos(-yaw);
+    const sy = Math.sin(-yaw);
+    const x1 = v.x * cy + v.z * sy;
+    const y1 = v.y;
+    const z1 = -v.x * sy + v.z * cy;
+
+    // 2. Pitch around X axis (up/down latitude tilt: positive pitch brings North Pole to front center)
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const x2 = x1;
+    const y2 = y1 * cp - z1 * sp;
+    const z2 = y1 * sp + z1 * cp;
+
+    return { x: x2, y: y2, z: z2 };
+}
+
+/**
  * Convert a 3D sphere point (x, y, z) to geographic (lon, lat) in radians.
  */
 export function vec3ToLonLat(v) {
@@ -53,6 +75,196 @@ export function projectOrtelius(lon, lat) {
     return { x, y: clampedLat };
 }
 
+/**
+ * Build exact projected Ortelius Oval polygons (fill + boundary stroke + icon anchor)
+ * for a convex spherical face given its rotated 3D vertices.
+ * Handles geodesic edge curvature, antimeridian seam wrapping, and polar-cap faces
+ * enclosing the North or South Pole with zero cropping gaps.
+ */
+export function buildOrteliusFacePolygons(rotVerts, edgeSteps = 8) {
+    const n = rotVerts.length;
+    if (n < 3) return { fillPolys: [], strokePolys: [], iconAnchors: [], enclosesPole: 0 };
+
+    // Unit face center
+    let cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < n; i++) {
+        cx += rotVerts[i].x;
+        cy += rotVerts[i].y;
+        cz += rotVerts[i].z;
+    }
+    const cLen = Math.hypot(cx, cy, cz) || 1;
+    const center = { x: cx / cLen, y: cy / cLen, z: cz / cLen };
+
+    // Ensure consistent CCW winding around outward center
+    const verts = rotVerts.slice();
+    const v0 = verts[0], v1 = verts[1];
+    const e1x = v1.x - v0.x, e1y = v1.y - v0.y, e1z = v1.z - v0.z;
+    const v2 = verts[2];
+    const e2x = v2.x - v0.x, e2y = v2.y - v0.y, e2z = v2.z - v0.z;
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    if (nx * center.x + ny * center.y + nz * center.z < 0) {
+        verts.reverse();
+    }
+
+    // Exact 3D check: does this convex spherical face strictly enclose North (0,1,0) or South (0,-1,0) pole?
+    const containsUnitPoint = (px, py, pz) => {
+        for (let i = 0; i < n; i++) {
+            const a = verts[i];
+            const b = verts[(i + 1) % n];
+            // cross(a, b) points inward for CCW spherical polygon
+            const crx = a.y * b.z - a.z * b.y;
+            const cry = a.z * b.x - a.x * b.z;
+            const crz = a.x * b.y - a.y * b.x;
+            if (crx * px + cry * py + crz * pz <= 1e-7) return false;
+        }
+        return true;
+    };
+
+    const enclosesPole = containsUnitPoint(0, 1, 0) ? 1 : (containsUnitPoint(0, -1, 0) ? -1 : 0);
+
+    // Subdivide every spherical edge into smooth geodesic segments on the unit sphere
+    const ringLL = [];
+    for (let i = 0; i < n; i++) {
+        const a = verts[i];
+        const b = verts[(i + 1) % n];
+        for (let s = 0; s < edgeSteps; s++) {
+            const t = s / edgeSteps;
+            let px = a.x + (b.x - a.x) * t;
+            let py = a.y + (b.y - a.y) * t;
+            let pz = a.z + (b.z - a.z) * t;
+            const len = Math.hypot(px, py, pz) || 1;
+            px /= len; py /= len; pz /= len;
+            // Nudge points sitting literally on a pole slightly toward face center to avoid atan2 singularity
+            if (Math.hypot(px, pz) < 1e-4) {
+                px += center.x * 1e-3;
+                py += center.y * 1e-3;
+                pz += center.z * 1e-3;
+                const l2 = Math.hypot(px, py, pz) || 1;
+                px /= l2; py /= l2; pz /= l2;
+            }
+            ringLL.push(vec3ToLonLat({ x: px, y: py, z: pz }));
+        }
+    }
+
+    const M = ringLL.length;
+
+    // CASE 1: Polar-cap face (encloses North or South Pole)
+    if (enclosesPole !== 0) {
+        const poleLat = enclosesPole > 0 ? HALF_PI : -HALF_PI;
+
+        // Locate the single antimeridian (±PI) seam crossing
+        let crossIdx = 0;
+        let maxJump = -1;
+        for (let i = 0; i < M; i++) {
+            const a = ringLL[i];
+            const b = ringLL[(i + 1) % M];
+            const jump = Math.abs(b.lon - a.lon);
+            if (jump > maxJump) {
+                maxJump = jump;
+                crossIdx = i;
+            }
+        }
+
+        const a = ringLL[crossIdx];
+        const b = ringLL[(crossIdx + 1) % M];
+        const sideA = a.lon >= 0 ? PI : -PI;
+        const sideB = -sideA;
+        const dLon = wrapLongitude(b.lon - a.lon);
+        const t = Math.abs(dLon) > 1e-9 ? Math.max(0, Math.min(1, (sideA - a.lon) / dLon)) : 0.5;
+        const crossLat = a.lat + t * (b.lat - a.lat);
+
+        // Open boundary chain from (sideB, crossLat) across all boundary points to (sideA, crossLat)
+        const strokeLL = [{ lon: sideB, lat: crossLat }];
+        let latSum = 0;
+        for (let k = 0; k < M; k++) {
+            const pt = ringLL[(crossIdx + 1 + k) % M];
+            strokeLL.push(pt);
+            latSum += pt.lat;
+        }
+        strokeLL.push({ lon: sideA, lat: crossLat });
+
+        // Closed fill polygon: boundary chain + curved right/left oval rim to pole + flat pole cap
+        const fillLL = strokeLL.slice();
+        const rimSteps = 6;
+        for (let k = 1; k <= rimSteps; k++) {
+            const f = k / rimSteps;
+            fillLL.push({ lon: sideA, lat: crossLat + (poleLat - crossLat) * f });
+        }
+        fillLL.push({ lon: sideB, lat: poleLat });
+        for (let k = 1; k < rimSteps; k++) {
+            const f = k / rimSteps;
+            fillLL.push({ lon: sideB, lat: poleLat + (crossLat - poleLat) * f });
+        }
+
+        const fillPoly = fillLL.map(pt => projectOrtelius(pt.lon, pt.lat));
+        const strokePoly = strokeLL.map(pt => projectOrtelius(pt.lon, pt.lat));
+
+        // Place icon anchor comfortably inside the visible polar cap (not clipped by top/bottom rim)
+        const avgBoundLat = latSum / M;
+        const centerLL = vec3ToLonLat(center);
+        const safeLat = Math.abs(centerLL.lat) > HALF_PI - 0.16
+            ? avgBoundLat * 0.45 + poleLat * 0.55
+            : centerLL.lat;
+        const iconAnchor = projectOrtelius(centerLL.lon, safeLat);
+
+        return {
+            fillPolys: [fillPoly],
+            strokePolys: [strokePoly],
+            iconAnchors: [iconAnchor],
+            enclosesPole
+        };
+    }
+
+    // CASE 2: Standard spherical face (does not enclose a pole)
+    // Sequentially unwrap longitudes along the subdivided geodesic ring
+    const unwrapped = [{ lon: ringLL[0].lon, lat: ringLL[0].lat }];
+    let lonSum = ringLL[0].lon;
+    for (let i = 1; i < M; i++) {
+        const prev = unwrapped[i - 1].lon;
+        const d = wrapLongitude(ringLL[i].lon - ringLL[i - 1].lon);
+        const nextLon = prev + d;
+        unwrapped.push({ lon: nextLon, lat: ringLL[i].lat });
+        lonSum += nextLon;
+    }
+
+    // Recenter mean longitude into [-PI, PI] so shift=0 is always the main copy
+    const meanLon = lonSum / M;
+    let recenter = 0;
+    if (meanLon > PI) recenter = -TWO_PI;
+    else if (meanLon < -PI) recenter = TWO_PI;
+
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    for (let i = 0; i < M; i++) {
+        unwrapped[i].lon += recenter;
+        if (unwrapped[i].lon < minLon) minLon = unwrapped[i].lon;
+        if (unwrapped[i].lon > maxLon) maxLon = unwrapped[i].lon;
+    }
+
+    const shifts = [0];
+    if (minLon < -PI) shifts.push(TWO_PI);
+    if (maxLon > PI) shifts.push(-TWO_PI);
+
+    const centerLL = vec3ToLonLat(center);
+    let centerLon = centerLL.lon;
+    while (centerLon - (meanLon + recenter) > PI) centerLon -= TWO_PI;
+    while (centerLon - (meanLon + recenter) < -PI) centerLon += TWO_PI;
+
+    const fillPolys = [];
+    const strokePolys = [];
+    const iconAnchors = [];
+    for (const shift of shifts) {
+        const poly = unwrapped.map(pt => projectOrtelius(pt.lon + shift, pt.lat));
+        fillPolys.push(poly);
+        strokePolys.push(poly);
+        iconAnchors.push(projectOrtelius(centerLon + shift, centerLL.lat));
+    }
+
+    return { fillPolys, strokePolys, iconAnchors, enclosesPole: 0 };
+}
+
 export class OrteliusMapView {
     constructor({ onVertexClick, onTileClick, getState }) {
         this.onVertexClick = onVertexClick;
@@ -60,15 +272,19 @@ export class OrteliusMapView {
         this.getState = getState;
 
         this.visible = false;
-        this.centralMeridian = 0; // Radians; user can drag horizontally to shift
+        this.centralMeridian = 0; // Radians (yaw: left/right drag)
+        this.centerLat = 0;       // Radians (pitch: up/down drag, [-PI/2, PI/2])
         this.hoveredVertex = null;
         this.hoveredFace = null;
-        this.ripples = []; // { lon, lat, color, startTime, duration }
+        this.ripples = [];   // { vec3, color, startTime, duration }
+        this.torpedoes = []; // { fromVec3, toVec3, startTime, duration }
 
         this._isDragging = false;
         this._dragMoved = false;
         this._dragStartX = 0;
+        this._dragStartY = 0;
         this._dragStartMeridian = 0;
+        this._dragStartLat = 0;
 
         this._projectedVertices = [];
         this._projectedFaces = [];
@@ -109,7 +325,7 @@ export class OrteliusMapView {
         this.caption.style.color = 'rgba(255,255,255,0.55)';
         this.caption.style.pointerEvents = 'none';
         this.caption.style.textShadow = '1px 1px 0 #000';
-        this.caption.innerText = 'Ortelius Oval Map  •  Drag ↔ to shift meridian';
+        this.caption.innerText = 'Ortelius Oval Map  •  Drag to pan globe (←→↑↓)';
         this.container.appendChild(this.caption);
 
         document.body.appendChild(this.container);
@@ -121,7 +337,9 @@ export class OrteliusMapView {
             this._isDragging = true;
             this._dragMoved = false;
             this._dragStartX = e.clientX;
+            this._dragStartY = e.clientY;
             this._dragStartMeridian = this.centralMeridian;
+            this._dragStartLat = this.centerLat;
             this.canvas.setPointerCapture?.(e.pointerId);
         });
 
@@ -129,10 +347,14 @@ export class OrteliusMapView {
             if (!this.visible) return;
             if (this._isDragging) {
                 const dx = e.clientX - this._dragStartX;
-                if (Math.abs(dx) > 6) {
+                const dy = e.clientY - this._dragStartY;
+                if (Math.hypot(dx, dy) > 6) {
                     this._dragMoved = true;
-                    const deltaLon = -(dx / (this._layout.scale || 100)) * 0.9;
+                    const scale = this._layout.scale || 100;
+                    const deltaLon = -(dx / scale) * 0.9;
+                    const deltaLat = (dy / scale) * 0.9;
                     this.centralMeridian = wrapLongitude(this._dragStartMeridian + deltaLon);
+                    this.centerLat = Math.max(-HALF_PI, Math.min(HALF_PI, this._dragStartLat + deltaLat));
                     this.render();
                     return;
                 }
@@ -191,15 +413,30 @@ export class OrteliusMapView {
 
     addRipple(vec3Pos, color = '#ff4444', duration = 1200) {
         if (!vec3Pos) return;
-        const { lon, lat } = vec3ToLonLat(vec3Pos);
-        this.ripples.push({ lon, lat, color, startTime: Date.now(), duration });
+        this.ripples.push({
+            vec3: { x: vec3Pos.x, y: vec3Pos.y, z: vec3Pos.z },
+            color,
+            startTime: Date.now(),
+            duration
+        });
+        if (this.visible) this._animateRipples();
+    }
+
+    addTorpedoTrack(fromVec3, toVec3, duration = 1800) {
+        if (!fromVec3 || !toVec3) return;
+        this.torpedoes.push({
+            fromVec3: { x: fromVec3.x, y: fromVec3.y, z: fromVec3.z },
+            toVec3: { x: toVec3.x, y: toVec3.y, z: toVec3.z },
+            startTime: Date.now(),
+            duration: Math.max(100, duration)
+        });
         if (this.visible) this._animateRipples();
     }
 
     _animateRipples() {
-        if (!this.visible || this.ripples.length === 0) return;
+        if (!this.visible || (this.ripples.length === 0 && this.torpedoes.length === 0)) return;
         this.render();
-        if (this.ripples.length > 0) {
+        if (this.ripples.length > 0 || this.torpedoes.length > 0) {
             requestAnimationFrame(() => this._animateRipples());
         }
     }
@@ -369,41 +606,16 @@ export class OrteliusMapView {
         const vertices = connectivity.vertices;
         const faces = connectivity.faces;
 
-        // Precompute spherical coords for every vertex shifted by centralMeridian
-        const vLonLat = vertices.map(v => {
-            const ll = vec3ToLonLat(v);
-            return {
-                lon: wrapLongitude(ll.lon - this.centralMeridian),
-                lat: ll.lat
-            };
-        });
+        // Precompute oblique rotated 3D points & spherical coords for every vertex
+        const vRot = vertices.map(v => rotateSpherePoint(v, this.centralMeridian, this.centerLat));
+        const vLonLat = vRot.map(rot => vec3ToLonLat(rot));
 
-        // Build and draw faces (with clean antimeridian seam wrapping!)
+        // Build and draw faces (geodesic subdivision + seam wrapping + exact polar caps!)
         this._projectedFaces = [];
         for (let fIdx = 0; fIdx < faces.length; fIdx++) {
             const face = faces[fIdx];
-            const indices = face.indices;
-
-            // Unwrap longitudes relative to first vertex so polygon stays compact
-            const baseLon = vLonLat[indices[0]].lon;
-            const unwrapped = indices.map(vIdx => {
-                const { lon, lat } = vLonLat[vIdx];
-                let adjLon = lon;
-                while (adjLon - baseLon > PI) adjLon -= TWO_PI;
-                while (adjLon - baseLon < -PI) adjLon += TWO_PI;
-                return { lon: adjLon, lat };
-            });
-
-            // Determine shifts needed if the face crosses -PI or +PI seam
-            let minLon = Infinity;
-            let maxLon = -Infinity;
-            for (const pt of unwrapped) {
-                if (pt.lon < minLon) minLon = pt.lon;
-                if (pt.lon > maxLon) maxLon = pt.lon;
-            }
-            const shifts = [0];
-            if (minLon < -PI) shifts.push(TWO_PI);
-            if (maxLon > PI) shifts.push(-TWO_PI);
+            const rotVerts = face.indices.map(vIdx => vRot[vIdx]);
+            const { fillPolys, strokePolys, iconAnchors, enclosesPole } = buildOrteliusFacePolygons(rotVerts, 8);
 
             // Face fill color
             const ownerId = faceOwners.get(fIdx);
@@ -419,15 +631,14 @@ export class OrteliusMapView {
             const isNukeHover = isNukeTargeting && this.hoveredFace === fIdx;
             const polys = [];
 
-            for (const shift of shifts) {
-                const poly = unwrapped.map(pt => {
-                    const p = projectOrtelius(pt.lon + shift, pt.lat);
-                    return this._toCanvas(p.x, p.y);
-                });
-                polys.push(poly);
+            for (let pIdx = 0; pIdx < fillPolys.length; pIdx++) {
+                const fillPoly = fillPolys[pIdx].map(p => this._toCanvas(p.x, p.y));
+                const strokePoly = strokePolys[pIdx].map(p => this._toCanvas(p.x, p.y));
+                const anchor = this._toCanvas(iconAnchors[pIdx].x, iconAnchors[pIdx].y);
+                polys.push(fillPoly);
 
                 ctx.beginPath();
-                poly.forEach((pt, idx) => {
+                fillPoly.forEach((pt, idx) => {
                     if (idx === 0) ctx.moveTo(pt.cx, pt.cy);
                     else ctx.lineTo(pt.cx, pt.cy);
                 });
@@ -438,36 +649,65 @@ export class OrteliusMapView {
                 ctx.fill();
                 ctx.globalAlpha = 1;
 
-                ctx.strokeStyle = isNukeHover ? '#ff2222' : 'rgba(255,255,255,0.45)';
-                ctx.lineWidth = isNukeHover ? 3.5 : 1.1;
-                ctx.stroke();
-
                 if (isNukeHover) {
                     ctx.fillStyle = 'rgba(255, 0, 0, 0.35)';
                     ctx.fill();
                 }
 
-                // Compute centroid in canvas space for Mystery Box icon or nuke crosshair
-                let cxSum = 0;
-                let cySum = 0;
-                for (const pt of poly) {
-                    cxSum += pt.cx;
-                    cySum += pt.cy;
-                }
-                const fCx = cxSum / poly.length;
-                const fCy = cySum / poly.length;
+                // Stroke actual tile edges (open chain for polar caps so no fake border is drawn along the pole rim)
+                ctx.beginPath();
+                strokePoly.forEach((pt, idx) => {
+                    if (idx === 0) ctx.moveTo(pt.cx, pt.cy);
+                    else ctx.lineTo(pt.cx, pt.cy);
+                });
+                if (enclosesPole === 0) ctx.closePath();
+                ctx.strokeStyle = isNukeHover ? '#ff2222' : 'rgba(255,255,255,0.45)';
+                ctx.lineWidth = isNukeHover ? 3.5 : 1.1;
+                ctx.stroke();
 
-                // Draw unopened Mystery Box golden badge on pentagons
+                const fCx = anchor.cx;
+                const fCy = anchor.cy;
+
+                // Draw unopened Mystery Box as a festive present box with cross ribbon & bow
                 if (face.type === 'pentagon' && mysteryBoxData && mysteryBoxData.has(fIdx) && mysteryBoxData.get(fIdx) !== false) {
-                    const boxR = Math.max(7, Math.min(13, scale * 0.08));
-                    ctx.fillStyle = '#FFD700';
-                    ctx.strokeStyle = '#6B4400';
-                    ctx.lineWidth = 1.5;
-                    ctx.fillRect(fCx - boxR * 0.75, fCy - boxR * 0.75, boxR * 1.5, boxR * 1.5);
-                    ctx.strokeRect(fCx - boxR * 0.75, fCy - boxR * 0.75, boxR * 1.5, boxR * 1.5);
+                    const boxR = Math.max(8, Math.min(14, scale * 0.085));
+                    const w = boxR * 1.65;
+                    const h = boxR * 1.5;
+                    const bx = fCx - w / 2;
+                    const by = fCy - h / 2;
 
-                    ctx.fillStyle = '#000';
-                    ctx.font = `bold ${Math.max(9, Math.round(boxR * 1.15))}px monospace`;
+                    // Red wrapped gift box
+                    ctx.fillStyle = '#d6222a';
+                    ctx.fillRect(bx, by, w, h);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.2;
+                    ctx.strokeRect(bx, by, w, h);
+
+                    // Golden cross ribbon
+                    const rib = Math.max(2.5, boxR * 0.34);
+                    ctx.fillStyle = '#ffd700';
+                    ctx.fillRect(fCx - rib / 2, by, rib, h);
+                    ctx.fillRect(bx, fCy - rib / 2, w, rib);
+
+                    // Tiny bow loops on top
+                    ctx.strokeStyle = '#ffd700';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.ellipse(fCx - rib * 0.9, by - 1.5, rib * 0.9, rib * 0.55, -0.35, 0, TWO_PI);
+                    ctx.ellipse(fCx + rib * 0.9, by - 1.5, rib * 0.9, rib * 0.55, 0.35, 0, TWO_PI);
+                    ctx.stroke();
+
+                    // Large high-contrast '?' badge in center
+                    ctx.fillStyle = '#1b1024';
+                    ctx.beginPath();
+                    ctx.arc(fCx, fCy, boxR * 0.72, 0, TWO_PI);
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffd700';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = `bold ${Math.max(10, Math.round(boxR * 1.15))}px monospace`;
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
                     ctx.fillText('?', fCx, fCy + 0.5);
@@ -507,6 +747,7 @@ export class OrteliusMapView {
             });
         }
 
+        const canInteract = state.canInteract !== false;
         for (let vIdx = 0; vIdx < vertices.length; vIdx++) {
             const { lon, lat } = vLonLat[vIdx];
             const p = projectOrtelius(lon, lat);
@@ -514,7 +755,7 @@ export class OrteliusMapView {
             this._projectedVertices.push({ vIdx, cx: c.cx, cy: c.cy });
 
             const ownerId = vertexOwners.get(vIdx);
-            const isHovered = !isNukeTargeting && this.hoveredVertex === vIdx;
+            const isHovered = canInteract && !isNukeTargeting && this.hoveredVertex === vIdx;
 
             if (ownerId !== undefined && players[ownerId]) {
                 ctx.beginPath();
@@ -540,12 +781,13 @@ export class OrteliusMapView {
                 ctx.fill();
             }
 
-            // Subtle radial glow around AI's last turn's moves (matches 3D globe)
+            // Subtle radial glow around each player's latest turn moves (matches 3D globe)
             const trail = trailMap.get(vIdx);
             if (trail) {
-                const outerR = puckRadius * 2.2;
-                const grad = ctx.createRadialGradient(c.cx, c.cy, puckRadius * 0.7, c.cx, c.cy, outerR);
-                grad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+                const outerR = puckRadius * 2.25;
+                const grad = ctx.createRadialGradient(c.cx, c.cy, puckRadius * 0.65, c.cx, c.cy, outerR);
+                grad.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
+                grad.addColorStop(0.55, `${trail.color || '#ffffff'}55`);
                 grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
                 ctx.beginPath();
                 ctx.arc(c.cx, c.cy, outerR, 0, TWO_PI);
@@ -554,13 +796,75 @@ export class OrteliusMapView {
             }
         }
 
-        // Draw active explosion/torpedo ripples
+        // Draw active travelling torpedo tracks & heads
         const now = Date.now();
+        this.torpedoes = this.torpedoes.filter(t => now - t.startTime < t.duration);
+        for (const t of this.torpedoes) {
+            const prog = Math.max(0, Math.min(1, (now - t.startTime) / t.duration));
+            const fLen = Math.hypot(t.fromVec3.x, t.fromVec3.y, t.fromVec3.z) || 1;
+            const tLen = Math.hypot(t.toVec3.x, t.toVec3.y, t.toVec3.z) || 1;
+            const a = { x: t.fromVec3.x / fLen, y: t.fromVec3.y / fLen, z: t.fromVec3.z / fLen };
+            const b = { x: t.toVec3.x / tLen, y: t.toVec3.y / tLen, z: t.toVec3.z / tLen };
+            const dot = Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y + a.z * b.z));
+            const omega = Math.acos(dot);
+            const sinO = Math.sin(omega);
+
+            const sampleAt = (u) => {
+                let x, y, z;
+                if (sinO < 1e-4) {
+                    x = a.x + (b.x - a.x) * u;
+                    y = a.y + (b.y - a.y) * u;
+                    z = a.z + (b.z - a.z) * u;
+                } else {
+                    const wa = Math.sin((1 - u) * omega) / sinO;
+                    const wb = Math.sin(u * omega) / sinO;
+                    x = a.x * wa + b.x * wb;
+                    y = a.y * wa + b.y * wb;
+                    z = a.z * wa + b.z * wb;
+                }
+                const rot = rotateSpherePoint({ x, y, z }, this.centralMeridian, this.centerLat);
+                const ll = vec3ToLonLat(rot);
+                const p = projectOrtelius(ll.lon, ll.lat);
+                return this._toCanvas(p.x, p.y);
+            };
+
+            // Wake trail behind torpedo head
+            const wakeStart = Math.max(0, prog - 0.35);
+            const wakeSteps = 16;
+            ctx.beginPath();
+            let prevPt = null;
+            for (let s = 0; s <= wakeSteps; s++) {
+                const u = wakeStart + (prog - wakeStart) * (s / wakeSteps);
+                const pt = sampleAt(u);
+                if (!prevPt || Math.hypot(pt.cx - prevPt.cx, pt.cy - prevPt.cy) > scale * 1.8) {
+                    ctx.moveTo(pt.cx, pt.cy);
+                } else {
+                    ctx.lineTo(pt.cx, pt.cy);
+                }
+                prevPt = pt;
+            }
+            ctx.strokeStyle = 'rgba(0, 238, 255, 0.85)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Glowing torpedo head
+            const head = sampleAt(prog);
+            ctx.beginPath();
+            ctx.arc(head.cx, head.cy, 6, 0, TWO_PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.strokeStyle = '#00eeff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        }
+
+        // Draw active explosion/torpedo ripples
         this.ripples = this.ripples.filter(r => now - r.startTime < r.duration);
         for (const r of this.ripples) {
             const prog = (now - r.startTime) / r.duration;
-            const shiftedLon = wrapLongitude(r.lon - this.centralMeridian);
-            const p = projectOrtelius(shiftedLon, r.lat);
+            const rot = rotateSpherePoint(r.vec3, this.centralMeridian, this.centerLat);
+            const ll = vec3ToLonLat(rot);
+            const p = projectOrtelius(ll.lon, ll.lat);
             const c = this._toCanvas(p.x, p.y);
             ctx.beginPath();
             ctx.arc(c.cx, c.cy, 8 + prog * scale * 0.45, 0, TWO_PI);

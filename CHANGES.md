@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0] - 2026-12-12
+- **Stronger Hard AI & Tournament Runner**: Upgraded Hard AI with 2-move global hollow-ring detection, vulnerable-blocker ring-shatter defense, and mid-game steal-to-close multi-tile combos; added `npm run sim` headless AI tournament harness for benchmarking matchups.
+- **2D Ortelius Map Overhaul**: Added oblique up/down + left/right panning, smooth geodesic edge subdivision, and exact polar-cap rendering so tiles near the North and South Poles fit flush to the oval border with zero cropping gaps.
+- **Cinematic 3-Stage Torpedo & Slower Nuke FX**: Torpedoes now announce first, glide visibly across the ocean with wake bubbles (on both 3D Globe and 2D Map), and detonate with a slower splash; Nuke and Bomb mushroom clouds and shockwaves are slower and clearer.
+- **Negative-Move Penalty Carryover**: Rolling `-1` or `-2` moves when you have no moves left in your current turn now carries the remaining penalty over to your next turn.
+- **Present-Box Mystery Boxes**: Redesigned Mystery Boxes in 3D and 2D as red-and-gold wrapped present boxes with a larger, high-contrast `?` medallion.
+- **Move Glows & Input-Lock Fixes**: Added subtle player-colored move glows for both human and AI turns that clear cleanly after each turn (and on undo/takeover/blasts), and fixed a bug that allowed clicking during an AI turn to place the AI's puck.
+- **Clean Majority-Win Cutoff**: Captures now resolve smallest enclosed region first and stop immediately upon reaching majority win instead of sweeping the remaining back hemisphere.
+
 ## [1.1.0] - 2026-12-10
 - **Ortelius Oval 2D Map View**: Toggle anytime between the 3D Globe and an interactive flat Ortelius Oval projection map (drag horizontally to shift the central meridian).
 - **Strategic AI Overhaul**: Rebuilt Easy, Medium, and Hard AI opponents using cached sphere adjacency graphs, exact flood-fill enclosure simulation, and time-boxed Monte Carlo rollout search on Hard.

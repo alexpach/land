@@ -29,7 +29,7 @@ function createSoftGlowTexture() {
 export class AIMoveTrail3D {
     constructor(parentGroup) {
         this.parentGroup = parentGroup;
-        this.meshes = [];
+        this.meshesByVertex = new Map(); // vertexIdx -> THREE.Mesh
         this.entries = []; // { vertexIdx, step, color } shared with 2D OrteliusMapView
         this._glowTexture = null;
     }
@@ -42,17 +42,48 @@ export class AIMoveTrail3D {
     }
 
     clear() {
-        for (const mesh of this.meshes) {
+        for (const mesh of this.meshesByVertex.values()) {
             this.parentGroup.remove(mesh);
             mesh.geometry.dispose();
             mesh.material.dispose();
         }
-        this.meshes = [];
+        this.meshesByVertex.clear();
         this.entries = [];
     }
 
-    addMove(vertexIdx, positionVec3, stepNumber, hexColor = '#ffffff', nodeRadius = 0.04) {
-        this.entries.push({ vertexIdx, step: stepNumber, color: hexColor });
+    removeMove(vertexIdx) {
+        const mesh = this.meshesByVertex.get(vertexIdx);
+        if (mesh) {
+            this.parentGroup.remove(mesh);
+            mesh.geometry.dispose();
+            mesh.material.dispose();
+            this.meshesByVertex.delete(vertexIdx);
+        }
+        this.entries = this.entries.filter(e => e.vertexIdx !== vertexIdx);
+    }
+
+    clearPlayer(playerId) {
+        const keep = [];
+        for (const entry of this.entries) {
+            if (entry.playerId === playerId) {
+                const mesh = this.meshesByVertex.get(entry.vertexIdx);
+                if (mesh) {
+                    this.parentGroup.remove(mesh);
+                    mesh.geometry.dispose();
+                    mesh.material.dispose();
+                    this.meshesByVertex.delete(entry.vertexIdx);
+                }
+            } else {
+                keep.push(entry);
+            }
+        }
+        this.entries = keep;
+    }
+
+    addMove(vertexIdx, positionVec3, stepNumber, hexColor = '#ffffff', nodeRadius = 0.04, playerId = null) {
+        // Avoid duplicate glow meshes on the same vertex
+        this.removeMove(vertexIdx);
+        this.entries.push({ vertexIdx, step: stepNumber, color: hexColor, playerId });
 
         if (!positionVec3) return;
 
@@ -75,7 +106,7 @@ export class AIMoveTrail3D {
         mesh.position.copy(positionVec3).add(normal.clone().multiplyScalar(nodeRadius * 0.25));
 
         this.parentGroup.add(mesh);
-        this.meshes.push(mesh);
+        this.meshesByVertex.set(vertexIdx, mesh);
     }
 
     getEntries() {

@@ -1,13 +1,14 @@
 {
   "name": "land-game",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build && cp -r music dist/ && cp -r images dist/ && cp -r rules dist/ && cp -r changes dist/ && cp CHANGES.md dist/",
     "preview": "vite preview",
-    "test": "vitest"
+    "test": "vitest",
+    "sim": "node scripts/run_ai_tournament.mjs"
   },
   "devDependencies": {
     "jsdom": "^27.4.0",

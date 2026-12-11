@@ -8,7 +8,7 @@ Capture the most territory on the sphere by surrounding tiles (hexagons and pent
 *   Each player is assigned a unique color.
 
 ## Views & Controls
-*   **3D Globe / Ortelius Oval 2D Map**: Toggle between the interactive 3D globe and a flat **Ortelius Oval** projection map at any time using the **MAP / GLOBE** button. On the 2D map, drag left or right to shift the central meridian.
+*   **3D Globe / Ortelius Oval 2D Map**: Toggle between the interactive 3D globe and a flat **Ortelius Oval** projection map at any time using the **MAP / GLOBE** button. On the 2D map, drag left/right or up/down to pan across the globe.
 *   **Game Log**: Click **LOG** to view the move history with tile/vertex coordinates (`P01`, `H14`, `V042`) or export the game as JSON.
 
 ## Gameplay Loop
@@ -39,7 +39,7 @@ On your turn, you can perform the following actions, each costing **1 Move**:
 Pentagons (the 12 special tiles on the sphere) contain **Mystery Boxes**. Capture a pentagon to open its surprise!
 
 *   **Bonus Moves (+1, +2, or +3 Moves)**: Gain extra moves on your current turn.
-*   **Negative Moves (-1 or -2 Moves)**: Lose moves on your current turn (potentially ending your turn early!).
+*   **Negative Moves (-1 or -2 Moves)**: Lose moves on your current turn—if you don't have enough moves left this turn, the remaining penalty carries over to your next turn!
 *   **BOMB!**: Detonates right on the pentagon—all pucks on that pentagon blow away, and any land relying on them becomes unclaimed.
 *   **NUKE!**: Adds a Nuke to your inventory! You can **save it across turns** and launch it on any of your turns by clicking the **NUKE** button, then clicking **any tile** on the 3D globe or 2D Ortelius map to obliterate it and unclaim adjacent tiles (press `ESC` or click **CANCEL NUKE** to disarm).
 *   **TORPEDO!**: An underwater strike that locks onto and destroys a **random puck** belonging to another player (and unclaims any land that relied on it).

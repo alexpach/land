@@ -66,9 +66,39 @@ export function isPuckProtected(connectivity, vertexIdx, ownerId, faceOwners) {
 export function computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, playerId) {
     const graph = buildBoardGraph(connectivity);
     if (!graph) {
-        return { capturedFaces: [], stolenFaces: [], stolenPucks: 0, pentagonsCaptured: [] };
+        return { capturedFaces: [], capturedComponents: [], stolenFaces: [], stolenPucks: 0, pentagonsCaptured: [] };
     }
     return simulateCaptures(graph, vertexOwners, faceOwners, playerId, []);
+}
+
+/**
+ * Apply a negative-move Mystery Box penalty.
+ * Consumes remaining moves in the current turn first, and carries any unused
+ * penalty moves over to the player's next turn so penalties are never wasted.
+ */
+export function applyMovePenalty(movesInTurn, maxMovesPerTurn, penaltyAmount = 1) {
+    const remaining = Math.max(0, maxMovesPerTurn - movesInTurn);
+    const appliedNow = Math.min(remaining, penaltyAmount);
+    const carryover = Math.max(0, penaltyAmount - appliedNow);
+    return {
+        newMaxMoves: maxMovesPerTurn - appliedNow,
+        appliedNow,
+        carryover
+    };
+}
+
+/**
+ * Compute a player's starting move budget for a new turn after applying any
+ * carried-over move penalties (always leaving at least 1 move per turn, carrying
+ * any excess forward if stacked).
+ */
+export function resolveTurnMaxMoves(defaultMaxMoves, pendingPenalty = 0) {
+    const usablePenalty = Math.min(Math.max(0, pendingPenalty), Math.max(0, defaultMaxMoves - 1));
+    return {
+        maxMoves: Math.max(1, defaultMaxMoves - usablePenalty),
+        appliedPenalty: usablePenalty,
+        remainingPenalty: Math.max(0, pendingPenalty - usablePenalty)
+    };
 }
 
 /**
@@ -373,7 +403,13 @@ export function evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, p
         }
     }
 
-    const worthFiring = bestScore >= 90 && (bestEnemyTiles >= 1 || bestEnemyPucks >= 3);
+    const fillRatio = vertexOwners.size / graph.vertexCount;
+    // Fire immediately if we destroy >= 2 enemy tiles, OR >= 1 enemy tile & net positive score,
+    // OR late game (>= 75% full) whenever net blast value is clearly positive!
+    const worthFiring =
+        (bestEnemyTiles >= 2 && bestScore >= 120) ||
+        (bestScore >= 110 && (bestEnemyTiles >= 1 || bestEnemyPucks >= 3)) ||
+        (fillRatio >= 0.75 && bestScore >= 55);
     return {
         faceIdx: bestFace,
         score: bestScore,
