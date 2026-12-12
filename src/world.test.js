@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3, Color } from 'three';
 import { buildBoardGraph } from './game/AIEngine.js';
-import { computeEnclosedCaptures } from './game/GameEngine.js';
+import { canPass, closingMove, computeEnclosedCaptures } from './game/GameEngine.js';
 import { createSeededRng, getBoard, runSimulatedMatch } from './game/TournamentEngine.js';
 import { createWorld, advanceFleet, periscopes, claimTile, resolveStrike, winningScore, worldEnd } from './game/World.js';
-import { dispatchStrategyMove, getSelectableAIStrategies, registerDiscoveredBotModules, registerStrategyModule, unregisterStrategy } from './game/StrategyRegistry.js';
+import { isLegalMove, dispatchStrategyMove, getSelectableAIStrategies, registerDiscoveredBotModules, registerStrategyModule, unregisterStrategy } from './game/StrategyRegistry.js';
 import { landscapeType, buildLandscape, flightPath } from './ui/Landscape.js';
 
 function setup(count = 2) {
@@ -44,6 +44,32 @@ describe('Land 2.0', () => {
         expect(computeEnclosedCaptures(w.connectivity, w.vertexOwners, w.faceOwners, 0, w.fallout).capturedFaces).not.toContain(target);
         w.scores[0] = 21;
         expect(worldEnd(w)).toMatchObject({ isGameOver: true, winnerId: 0 });
+    });
+
+    it('recognizes the turn 79 position despite 17 empty strike sites', () => {
+        // Medium game a9fgo6, after event 430. A dot marks an unoccupied index.
+        const decode = line => new Map([...line].flatMap((c,i) => c === '.' ? [] : [[i, Number(c)]]));
+        const {connectivity} = getBoard('Medium');
+        const vertexOwners = decode('00000.000....00...000000001000110111000010000...000000000000000111111...111111111000000001110001000111101111111111111111111111100010000000000000111101111111..11.1111110000000010000');
+        const faceOwners = decode('0.0000.000000000000...0.1.110..00000000.0.01111.111.1.1000..1.11.00.011.1111111.11.10.0011.0');
+        const fallout = new Set([1,47]);
+        const w = { ...setup(), connectivity, vertexOwners, faceOwners, scores:[39,29], fallout, turn:79 };
+        const args = [connectivity, vertexOwners, faceOwners];
+        expect(vertexOwners.size).toBe(163);
+        expect(canPass(...args, fallout)).toBe(true);
+        expect(isLegalMove(...args, 0, -1, fallout)).toBe(true);
+        expect(closingMove(...args, 0, fallout)).toBe(26);
+        expect(closingMove(...args, 1, fallout)).toBe(169);
+        expect(worldEnd(w).isGameOver).toBe(false);
+        expect(worldEnd(w, 2)).toMatchObject({ isGameOver:true, winnerId:0, reason:'no_moves' });
+        vertexOwners.delete(26);
+        expect(canPass(...args, fallout)).toBe(false);
+        vertexOwners.set(26, 0);
+        expect(computeEnclosedCaptures(...args, 0, fallout).capturedFaces).toEqual([20]);
+        claimTile(w, 0, 20);
+        expect(w.scores).toEqual([40,29]);
+        expect(closingMove(...args, 0, fallout)).toBe(-1);
+        expect(worldEnd(w).isGameOver).toBe(false);
     });
 
     it('keeps periscopes visible for just one turn and moves at most one free ocean tile', () => {
@@ -91,6 +117,20 @@ describe('Land 2.0', () => {
         expect([...w.vertexOwners.keys()]).toEqual(survivors);
         expect(w.scores).toEqual([1, 0]);
         expect(w.faceOwners.get(f)).toBe(0);
+    });
+
+    it('accounts for friendly and enemy losses without changing the land score', () => {
+        const w = setup();
+        const records = [];
+        w.log = (...args) => records.push(args);
+        const graph = buildBoardGraph(w.connectivity);
+        w.players[0].torpedoes = 1;
+        w.vertexOwners.set(0, 1);
+        graph.vertexNeighbors[0].forEach((v,i) => w.vertexOwners.set(v, i % 2));
+        const hit = resolveStrike(w, 0, { type:'torpedo', target:0 });
+        expect(hit.losses).toEqual([2, 2]);
+        expect(records[0][3]).toMatchObject({ losses:[2,2], destroyedPucks:4, scores:[0,0], destroyedTiles:0 });
+        expect(w.vertexOwners.size).toBe(0);
     });
 
     it('protects engine topology, private positions, timers and inventories against a bot', () => {
@@ -181,6 +221,32 @@ describe('Land 2.0', () => {
         land.dispose();
         for (const n of neighbors) w.faceOwners.set(n, 1);
         expect(landscapeType(w, f)).toBe('grove');
+    });
+
+    it('scales ranges, tree cover and wildlife by contiguous area without splitting shared edges', () => {
+        const w = setup();
+        const graph = buildBoardGraph(w.connectivity);
+        const island = new Set([0]);
+        for (const f of island) {
+            for (const {neighbor} of graph.faceNeighbors[f]) if (island.size < 18) island.add(neighbor);
+        }
+        for (const f of island) w.faceOwners.set(f, 0);
+        const land = buildLandscape(w);
+        expect(land.regions.get(0).faces).toHaveLength(18);
+        expect(land.regions.get(0).peaks.size).toBeGreaterThan(2);
+        expect(land.terrain.herds).toBeGreaterThan(0);
+        expect(land.terrain.treeCount).toBeGreaterThan(100);
+        const { mesh, tileLookup } = land.terrain;
+        const indicesFor = f => new Set(tileLookup.flatMap((tile, i) =>
+            tile === f ? Array.from(mesh.geometry.index.array.subarray(3*i, 3*i+3)) : []));
+        const left = indicesFor(0);
+        const right = indicesFor(graph.faceNeighbors[0][0].neighbor);
+        expect([...left].filter(v => right.has(v)).length).toBeGreaterThan(10);
+        land.terrain.animate(1.4);
+        land.root.traverse(m => {
+            if (m.isInstancedMesh) expect(m.instanceMatrix.array.every(Number.isFinite)).toBe(true);
+        });
+        land.dispose();
     });
 
     it('peaks half a radius above the surface for short, long and antipodal flights', () => {

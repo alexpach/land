@@ -1,18 +1,15 @@
 import * as THREE from 'three';
-import { buildBoardGraph } from '../game/AIEngine.js';
+import { regionsFor, createTerrain } from './Terrain.js';
 import { periscopes } from '../game/World.js';
 
 const up = new THREE.Vector3(0, 1, 0);
-const tau = 2 * Math.PI;
 
-export function landscapeType(world, f) {
+export function landscapeType(world, f, regions = regionsFor(world)) {
     if (world.fallout.has(f)) return 'crater';
     if (world.silos.has(f)) return 'silo';
-    const owner = world.faceOwners.get(f);
-    if (owner === undefined) return 'water';
-    const edges = buildBoardGraph(world.connectivity).faceNeighbors[f];
-    const count = edges.filter(e => world.faceOwners.get(e.neighbor) === owner).length;
-    return count >= 5 ? 'peak' : count >= 2 ? 'hill' : 'grove';
+    const region = regions.get(f);
+    if (!region) return 'water';
+    return region.peaks.has(f) ? 'peak' : region.hills.has(f) ? 'hill' : 'grove';
 }
 
 function part(parent, geometry, color, x, y, z, lit = true) {
@@ -26,6 +23,7 @@ function part(parent, geometry, color, x, y, z, lit = true) {
 function dispose(group) {
     group.removeFromParent();
     group.traverse(m => {
+        if (m.isInstancedMesh) m.dispose();
         m.geometry?.dispose();
         m.material?.dispose();
     });
@@ -62,140 +60,35 @@ function periscope(root) {
     part(root, new THREE.BoxGeometry(.04, .13, .14), 0x18354c, .26, .43, 0);
 }
 
-// Bake the faceted ground, trees and flags into one colored mesh. Coastlines
-// depend on neighboring tiles, while the variation is stable across redraws.
 export function buildLandscape(world) {
     const root = new THREE.Group();
+    const regions = regionsFor(world);
+    const terrain = createTerrain(world, regions, root);
     const doors = new Map();
-    const { connectivity: board, players, faceOwners } = world;
-    const scopes = periscopes(world);
-    const graph = buildBoardGraph(board);
-    const positions = [], colors = [];
-    // Both faces reuse exactly the same raised edge, even on pentagon/hexagon joins.
-    const seams = new Map();
-    const smooth = new Set();
-    function edgePoint(a, b, step, joined) {
-        if (a > b) return edgePoint(b, a, 3 - step, joined);
-        const key = a + '_' + b + '_' + step;
-        if (!seams.has(key)) {
-            const v = board.vertices[a], other = board.vertices[b];
-            const p = v.clone().lerp(other, step / 3);
-            const lift = joined && step > 0 && step < 3 ? v.distanceTo(other) * .052 : .001;
-            seams.set(key, p.setLength(p.length() + lift));
-        }
-        return seams.get(key);
+    const { connectivity, players, faceOwners } = world;
+    function anchorAt(f) {
+        const center = terrain.centers[f];
+        const anchor = new THREE.Group();
+        anchor.position.copy(center);
+        anchor.quaternion.setFromUnitVectors(up, center.clone().normalize());
+        anchor.scale.setScalar(center.distanceTo(connectivity.vertices[connectivity.faces[f].indices[0]]));
+        root.add(anchor);
+        return anchor;
     }
-    function tri(a, b, c, shade) {
-        const color = new THREE.Color(shade);
-        for (const p of [a, b, c]) {
-            positions.push(p.x, p.y, p.z);
-            colors.push(color.r, color.g, color.b);
-        }
-    }
-    for (const f of [...faceOwners.keys(), ...world.fallout, ...scopes]) {
-        const kind = landscapeType(world, f);
-        const owner = faceOwners.get(f);
-        const color = players[owner]?.color;
-        const indices = board.faces[f].indices;
-        const corners = indices.map(v => board.vertices[v]);
-        const center = corners.reduce((c, p) => c.add(p), new THREE.Vector3()).divideScalar(corners.length);
-        const normal = center.clone().normalize();
-        const radius = center.distanceTo(corners[0]);
-        const q = new THREE.Quaternion().setFromUnitVectors(up, normal);
-        const point = (x, y, z) => new THREE.Vector3(x, y, z).multiplyScalar(radius).applyQuaternion(q).add(center);
-        if (scopes.has(f) || kind === 'silo') {
-            const anchor = new THREE.Group();
-            anchor.position.copy(center);
-            anchor.quaternion.copy(q);
-            anchor.scale.setScalar(radius);
-            root.add(anchor);
-            if (scopes.has(f)) {
-                periscope(anchor);
-                continue;
-            }
-            doors.set(f, silo(anchor, color));
-        }
+    for (const f of world.silos) doors.set(f, silo(anchorAt(f), players[faceOwners.get(f)].color));
 
-        const ash = kind === 'crater';
-        const peak = kind === 'peak';
-        const hill = kind === 'hill';
-        const edges = graph.faceNeighbors[f];
-        const joined = edges.map(e => !ash && faceOwners.get(e.neighbor) === owner);
-        const coast = edges.map(e => !faceOwners.has(e.neighbor) && !world.fallout.has(e.neighbor));
-        const rings = [[], [], [], [], []];
-        const n = corners.length * 3;
-        for (let i = 0; i < n; i++) {
-            const j = Math.floor(i / 3);
-            const edge = corners[j].clone().lerp(corners[(j + 1) % corners.length], (i % 3) / 3);
-            const beach = coast[j] || (i % 3 === 0 && coast[(j + corners.length - 1) % corners.length]);
-            const wave = Math.sin(7.1 * i + 13 * f);
-            const ring = (scale, h) => center.clone().lerp(edge, scale).addScaledVector(normal, radius * h);
-            const shared = joined[j] && (i % 3 !== 0 || joined[(j + edges.length - 1) % edges.length]);
-            rings[0].push(edgePoint(indices[j], indices[(j + 1) % indices.length], i % 3, joined[j]));
-            rings[1].push(ring(.928, shared ? .055 : .012));
-            rings[2].push(ring(beach ? .75 + wave * .05 : .84, shared ? .066 : .046));
-            rings[3].push(ring(.53 + .05 * wave, ash ? .12 : .087));
-            rings[4].push(ring(.235 + .045 * wave, peak ? .44 + .095 * wave : hill ? .21 : ash ? .04 : .10));
-        }
-        const summit = point(.05, peak ? .82 : hill ? .30 : ash ? .015 : .105, -.03);
-        for (let i = 0; i < n; i++) {
-            const next = (i + 1) % n;
-            const beach = coast[Math.floor(i / 3)];
-            const interior = joined[Math.floor(i / 3)];
-            const grass = (i + f) % 4 ? 0x83c853 : 0x9cd565;
-            const shades = ash ? [0x797d84, 0x96989e, 0x737883, 0x515562, 0x383e48]
-                : [interior ? 0x83c853 : color, beach ? 0xffda89 : 0x83c853, grass, peak ? 0x807765 : hill ? 0x67ad43 : grass,
-                    peak ? 0xfffaff : hill ? 0xb0d85d : 0x78bc4e];
-            for (let j = 0; j < 4; j++) {
-                const a = rings[j], b = rings[j + 1];
-                if (interior && j < 2) {
-                    const start = positions.length / 3;
-                    for (let k = 0; k < 6; k++) smooth.add(start + k);
-                }
-                tri(a[i], a[next], b[i], shades[j]);
-                tri(b[i], a[next], b[next], shades[j]);
-            }
-            tri(rings[4][i], rings[4][next], summit, shades[4]);
-        }
-        if (ash) continue;
-        // A small pennant and a thin rim keep the owner's color legible in dense forests.
-        const cone = (x, z, h, r, height, shade) => {
-            for (let i = 0; i < 6; i++) {
-                const foot = a => point(x + r * Math.sin(a), h, z + r * Math.cos(a));
-                tri(foot(tau * i / 6), foot(tau * (i + 1) / 6), point(x, h + height, z), shade);
-            }
-        };
-        if (kind !== 'silo') {
-            const trees = peak ? 1 : hill ? 2 : 3;
-            for (let j = 0; j < trees; j++) {
-                const angle = j * 2.1 + f * 3.71;
-                const d = hill || peak ? .505 : .26;
-                const x = d * Math.cos(angle), z = d * Math.sin(angle);
-                const size = .85 + .16 * Math.sin(f + j * 2);
-                cone(x, z, .07, .052, .23, 0x865030);
-                cone(x, z, .16, .16 * size, .31 * size, 0x146748);
-                cone(x, z, .26, .125 * size, .29 * size, 0x2a9653);
-            }
-        }
-        if (joined.every(Boolean)) continue;
-        cone(-.49, .18, .06, .035, .47, 0x42362d);
-        tri(point(-.49,.51,.18), point(-.49,.32,.18), point(-.21,.43,.18), color);
+    // Surfacing doesn't change the coastline. Only rebuild the small markers.
+    let markers = [];
+    function updateScopes() {
+        markers.forEach(dispose);
+        markers = [...periscopes(world)].map(f => {
+            const anchor = anchorAt(f);
+            periscope(anchor);
+            return anchor;
+        });
     }
-    if (positions.length) {
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-        geo.computeVertexNormals();
-        const radial = new THREE.Vector3();
-        for (const index of smooth) {
-            radial.fromBufferAttribute(geo.attributes.position, index).normalize();
-            geo.attributes.normal.setXYZ(index, radial.x, radial.y, radial.z);
-        }
-        root.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-            vertexColors: true, side: THREE.DoubleSide
-        })));
-    }
-    return { root, doors, dispose: () => dispose(root) };
+    updateScopes();
+    return { root, doors, terrain, regions, updateScopes, dispose: () => dispose(root) };
 }
 
 // Travel along a great circle with a parabolic height profile. A fixed axis

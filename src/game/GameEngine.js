@@ -101,39 +101,33 @@ export function resolveTurnMaxMoves(defaultMaxMoves, pendingPenalty = 0) {
     };
 }
 
-/**
- * Determine if ANY player can steal a vulnerable puck to complete a land on a full board.
- */
-export function canAnyPlayerCompleteLand(connectivity, vertexOwners, faceOwners, fallout) {
+// Damage can leave empty corners deep inside land. They stay reusable, but
+// players needn't fill them just to pass or finish a game.
+export function canPass(connectivity, vertexOwners, faceOwners, fallout = buildBoardGraph(connectivity).fallout) {
+    return connectivity.faces.every((face, f) => faceOwners.has(f) || fallout.has(f) ||
+        face.indices.every(v => vertexOwners.has(v)));
+}
+
+// Find a placement or a steal followed by a placement that closes a loop.
+// Check multi-corner openings inside damaged land before declaring a deadlock.
+export function closingMove(connectivity, vertexOwners, faceOwners, playerId, fallout) {
     const graph = buildBoardGraph(connectivity);
-    if (!graph) return false;
-
-    for (let fIdx = 0; fIdx < graph.faceCount; fIdx++) {
-        if (faceOwners.has(fIdx) || fallout?.has(fIdx)) continue;
-        const verts = graph.faceVertices[fIdx];
-        const counts = new Map();
-
-        for (let i = 0; i < verts.length; i++) {
-            const v = verts[i];
-            if (vertexOwners.has(v)) {
-                const owner = vertexOwners.get(v);
-                counts.set(owner, (counts.get(owner) || 0) + 1);
-            }
-        }
-
-        for (const [playerId, count] of counts) {
-            if (count === verts.length - 1) {
-                const missingV = verts.find(v => vertexOwners.get(v) !== playerId);
-                if (missingV !== undefined && vertexOwners.has(missingV)) {
-                    const victimId = vertexOwners.get(missingV);
-                    if (!isVertexProtected(graph, missingV, victimId, faceOwners)) {
-                        return true;
-                    }
-                }
-            }
-        }
+    const { emptyVertices, stealableVertices } = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, playerId);
+    const closes = extra => simulateCaptures(graph, vertexOwners, faceOwners, playerId, extra, fallout).capturedFaces.length > 0;
+    for (const v of [...emptyVertices, ...stealableVertices]) {
+        if (closes([v])) return v;
     }
-    return false;
+    if (emptyVertices.length > 1 && closes(emptyVertices)) {
+        // Adding friendly walls can only subdivide an enclosure. Discard gaps
+        // unrelated to this capture so the suggested corner actually helps.
+        let plan = emptyVertices;
+        for (const v of emptyVertices) {
+            const smaller = plan.filter(i => i !== v);
+            if (smaller.length && closes(smaller)) plan = smaller;
+        }
+        return plan[0];
+    }
+    return -1;
 }
 
 /**
@@ -177,7 +171,6 @@ export function evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, 
     const playable = graph.faceCount - (fallout?.size ?? 0);
     const winThreshold = Math.floor(playable / playerCount) + 1;
     const allFacesClaimed = faceOwners.size === playable;
-    const allVerticesClaimed = vertexOwners.size === graph.vertexCount;
     const deadlocked = consecutiveSkips >= playerCount;
 
     let ended = false;
@@ -191,7 +184,8 @@ export function evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, 
     } else if (deadlocked) {
         ended = true;
         reason = 'no_moves';
-    } else if (!canLaunch && allVerticesClaimed && !canAnyPlayerCompleteLand(connectivity, vertexOwners, faceOwners, fallout)) {
+    } else if (!canLaunch && canPass(connectivity, vertexOwners, faceOwners, fallout) &&
+        scores.every((_, id) => closingMove(connectivity, vertexOwners, faceOwners, id, fallout) === -1)) {
         ended = true;
         reason = 'board_full';
     }

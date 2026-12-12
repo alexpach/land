@@ -63,16 +63,20 @@ function removeSub(w, f) {
 }
 
 function applyDamage(w, actor, action, target, removedVertices, unclaimedFaces, details) {
-    for (const v of removedVertices) w.vertexOwners.delete(v);
+    const losses = w.players.map(() => 0);
+    for (const v of removedVertices) {
+        losses[w.vertexOwners.get(v)]++;
+        w.vertexOwners.delete(v);
+    }
     for (const { faceIdx, prevOwner } of unclaimedFaces) {
         w.faceOwners.delete(faceIdx);
         w.silos.delete(faceIdx);
         w.scores[prevOwner]--;
     }
     w.log(actor, action, target, {
-        ...details, removedVertices, destroyedPucks: removedVertices.length, destroyedTiles: unclaimedFaces.length
+        ...details, removedVertices, losses, unclaimedFaces, scores: [...w.scores], destroyedPucks: removedVertices.length, destroyedTiles: unclaimedFaces.length
     });
-    return { removedVertices, unclaimedFaces };
+    return { removedVertices, unclaimedFaces, losses };
 }
 
 export function claimTile(w, playerId, f) {

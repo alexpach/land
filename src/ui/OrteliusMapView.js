@@ -315,8 +315,10 @@ function drawMarker(ctx, kind, x, y, size, opening) {
         disk('#aaadb4', 1);
         disk('#505665', .81, .08);
     } else if (kind === 'peak') {
-        triangle('#645852', 0, 0, 1);
-        triangle('#fffdf1', 0, -.57, .44);
+        for (const [x, y, h] of [[-.52, .16, .77], [.51,.09,.86], [0,-.13,1.05]]) {
+            triangle('#615f58', x,y,h);
+            triangle('#e3eff8', x,y-h*.56,h*.44);
+        }
     } else if (kind === 'hill') {
         for (const [dx, dy, r, color] of [[.28, .15, .86, '#589b39'], [-.28, -.16, .7, '#a7d554']]) {
             ctx.fillStyle = color;
@@ -377,6 +379,7 @@ export class OrteliusMapView {
         this.canvas.style.width = '100%';
         this.canvas.style.height = '100%';
         this.canvas.style.display = 'block';
+        this.canvas.style.touchAction = 'none';
         this.container.appendChild(this.canvas);
         this.ctx = this.canvas.getContext('2d');
 
@@ -728,7 +731,7 @@ export class OrteliusMapView {
                 ctx.closePath();
 
                 const owned = ownerId !== undefined;
-                const ground = owned ? '#85c65d' : fillColor;
+                const ground = owned ? '#72a35a' : fillColor;
                 ctx.fillStyle = ground;
                 ctx.globalAlpha = owned ? 1 : .85;
                 ctx.fill();
@@ -773,7 +776,7 @@ export class OrteliusMapView {
                 const fCx = anchor.cx;
                 const fCy = anchor.cy;
 
-                const kind = scopes.has(fIdx) ? 'scope' : landscapeType(state.world, fIdx);
+                const kind = scopes.has(fIdx) ? 'scope' : landscapeType(state.world, fIdx, state.regions);
                 if (kind !== 'water') {
                     const opening = launch && state.launchSource === fIdx
                         ? Math.min(1, (now - launch.startTime) / (.24 * launch.duration)) : 0;
@@ -877,6 +880,12 @@ export class OrteliusMapView {
                 ctx.strokeStyle = isHovered ? '#ffffff' : '#111111';
                 ctx.lineWidth = isHovered ? 2.5 : 1.5;
                 ctx.stroke();
+            } else if (!isHovered && graph.vertexToFaces[vIdx].some(f => faceOwners.has(f) || state.world.fallout.has(f))) {
+                ctx.beginPath();
+                ctx.arc(c.cx, c.cy, puckRadius * .83, 0, TWO_PI);
+                ctx.lineWidth = 1.7;
+                ctx.strokeStyle = '#fff4bf';
+                ctx.stroke();
             } else if (isHovered) {
                 ctx.beginPath();
                 ctx.arc(c.cx, c.cy, puckRadius * 1.15, 0, TWO_PI);
@@ -891,6 +900,14 @@ export class OrteliusMapView {
                 ctx.arc(c.cx, c.cy, Math.max(2, puckRadius * 0.3), 0, TWO_PI);
                 ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
                 ctx.fill();
+            }
+
+            if (vIdx === state.suggestedVertex) {
+                ctx.beginPath();
+                ctx.arc(c.cx, c.cy, puckRadius * 1.7, 0, TWO_PI);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ffed38';
+                ctx.stroke();
             }
 
             // Subtle radial glow around each player's latest turn moves (matches 3D globe)

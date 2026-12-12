@@ -10,7 +10,7 @@ All eleven strategies call the optional policy in [SpecialStrategy.js](src/game/
 - Score torpedoes using the occupied corner and its direct neighbors. Never credit a torpedo with destroying land.
 - Try to finish a visible submarine enclosure within the remaining moves. After a sighting expires, check reachable adjacent water. A sighting is historical evidence, not a guarantee.
 - Look for loops that steal loaded silos. Exclude permanent fallout when counting captures and calculating the goal. Gray tiles remain in the physical graph for flood fill.
-- When very few corners remain, or a crowded board has stalled for several rounds, favor a completion over repeated steals. Fill open corners and pass on full boards without a productive follow-up.
+- When very few corners remain, or a crowded board has stalled for several rounds, favor a completion over repeated steals. When every corner around unclaimed playable tiles is occupied, check for a closing placement or steal, then pass if there is no productive follow-up. Interior damage gaps do not block a pass.
 
 ## Individual searches
 

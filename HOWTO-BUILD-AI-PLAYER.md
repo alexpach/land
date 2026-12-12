@@ -10,7 +10,7 @@ Read [GAMERULES.md](GAMERULES.md), then trace a turn in [GameEngine.js](src/game
 - **Enclose territory.** Edges joining adjacent friendly pucks become walls. Closed regions strictly smaller than half the globe can capture multiple tiles at once, including enemy land and pucks. The engine processes enclosed components smallest first and stops after a component secures the win. The winning threshold is `Math.floor((totalTiles - fallout.size) / playerCount) + 1`. Skip fallout in captures but retain those faces in the flood fill.
 - **Assess presents and silos.** A present can add moves (36%), deduct moves (16%), detonate a local bomb (16%) or build a silo (32%). Loaded silos transfer with land. A launch clears all corners of one tile, leaves neighboring land intact and makes the target permanently neutral. Recheck the goal immediately.
 - **Track water.** One sub per player starts hidden. Each moves one free water edge per player turn if possible, avoiding other subs, land, presents and fallout. Sightings last one turn every 3 to 5 turns. Surrounding a sub permanently removes it and awards one torpedo. A torpedo clears the target puck and occupied one-edge neighbors, including friendly pucks, without changing territory.
-- **Handle endgames and other settings.** A full board can still permit steals. Explore what those steals can accomplish before spending a move. The standard benchmark uses two players, three moves per turn, and Small and Medium maps. Live play also supports more players, other board sizes, and different turn budgets.
+- **Handle endgames and other settings.** Use `canPass` from GameEngine to test for a closed board. Once all corners of unclaimed playable tiles are occupied, a bot may pass with `-1` even if gaps remain inside claimed territory or on fallout. Check for productive steals first. Explore what those steals can accomplish before spending a move. The standard benchmark uses two players, three moves per turn, and Small and Medium maps. Live play also supports more players, other board sizes, and different turn budgets.
 
 ## Implement the move interface
 
@@ -19,7 +19,7 @@ Export a synchronous `chooseMove(context)`. Return one of the following actions.
 | Return | Effect |
 | --- | --- |
 | Integer vertex index | Place on an empty corner or remove a vulnerable enemy puck for one move. |
-| `-1` | Pass when all vertices are occupied or no legal vertex action exists. |
+| `-1` | Pass when every corner of unclaimed playable land is occupied. |
 | `{ type: 'nuke', source, target }` | Use your loaded silo at face index `source` on any valid face index `target`. |
 | `{ type: 'torpedo', target }` | Spend one earned torpedo on an occupied vertex index. |
 

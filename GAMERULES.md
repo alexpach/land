@@ -39,6 +39,6 @@ Choose **TORPEDO** and click any occupied corner. The target and all pucks one e
 
 The goal is `floor((total tiles - gray tiles) / player count) + 1`. A new fallout tile immediately changes the number of playable tiles and can end the game. For example, on a 42-tile globe with two players, the first gray tile lowers the goal from 22 to 21.
 
-If every playable tile is claimed, nobody can act, or the board is full with no productive steal or launch available, the highest score wins. Players can **PASS** on a full board. If everyone passes in succession, scores decide the game. Equal leading scores result in a draw.
+Once all corners around unclaimed playable tiles are occupied, **PASS** becomes available. Empty corners inside land or along fallout can still be used. A yellow ring marks a suggested capture. Steal a marked enemy puck, then place yours on that corner. A player with no useful move or launch skips automatically. When all playable land is claimed, no capture or launch remains, or everyone passes in succession, the highest score wins. Equal leading scores result in a draw.
 
 Copyright &copy; 2025 Alex Pachikov. All rights reserved.

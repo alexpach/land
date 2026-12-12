@@ -12,7 +12,7 @@ export { createSeededRng, hashSeed } from './Random.js';
 import { GoldbergGeometry } from '../geometry/GoldbergGeometry.js';
 import { buildBoardGraph } from './AIEngine.js';
 import {
-    isPuckProtected,
+    canPass, isPuckProtected,
     computeEnclosedCaptures,
     getPlayerValidMoves,
     applyMovePenalty,
@@ -219,7 +219,8 @@ export function runSimulatedMatch({
 
                 if (v === -1) {
                     consecutiveNoMoveTurns++;
-                    logEvent(player, 'NO_MOVES', null, { message: 'No valid moves available' });
+                    const passed = canPass(connectivity, vertexOwners, faceOwners, world.fallout);
+                    logEvent(player, passed ? 'PASS' : 'NO_MOVES', null, { message: passed ? 'Passed' : 'No valid moves available' });
                     const endCheck = worldEnd(world, consecutiveNoMoveTurns);
                     if (endCheck.isGameOver) {
                         isGameOver = true;

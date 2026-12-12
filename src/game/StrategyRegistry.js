@@ -10,7 +10,7 @@
 import { legalStrike } from './World.js';
 import { specialMove } from './SpecialStrategy.js';
 import { chooseAIMove } from './AIEngine.js';
-import { getPlayerValidMoves, isPuckProtected } from './GameEngine.js';
+import { canPass, getPlayerValidMoves, isPuckProtected } from './GameEngine.js';
 
 export const DEFAULT_BOT_BUDGET_MS = 100;
 
@@ -146,14 +146,11 @@ export function getStrategyShortName(strategyId) {
 
 /**
  * Validate whether `vertexIdx` is a legal move (place on empty vertex, steal
- * vulnerable opponent puck, or -1 to pass on a full board).
+ * vulnerable opponent puck, or -1 when all playable unclaimed corners are filled).
  */
-export function isLegalMove(connectivity, vertexOwners, faceOwners, playerId, vertexIdx) {
+export function isLegalMove(connectivity, vertexOwners, faceOwners, playerId, vertexIdx, fallout) {
     if (!connectivity || !connectivity.vertices) return false;
-    if (vertexIdx === -1) {
-        if (vertexOwners.size === connectivity.vertices.length) return true;
-        return !getPlayerValidMoves(connectivity, vertexOwners, faceOwners, playerId).hasAnyMove;
-    }
+    if (vertexIdx === -1) return canPass(connectivity, vertexOwners, faceOwners, fallout);
     if (!Number.isInteger(vertexIdx) || vertexIdx < 0 || vertexIdx >= connectivity.vertices.length) {
         return false;
     }
@@ -244,7 +241,7 @@ export function dispatchStrategyMove(strategyId, context) {
 
     const legal = !error && (typeof rawMove === 'object'
         ? Boolean(context.world) && legalStrike(context.world, context.playerId, rawMove)
-        : isLegalMove(context.connectivity, context.vertexOwners, context.faceOwners, context.playerId, rawMove));
+        : isLegalMove(context.connectivity, context.vertexOwners, context.faceOwners, context.playerId, rawMove, context.world?.fallout));
 
     if (legal) {
         return { move: rawMove, rawMove, isLegal: true, error: null, durationMs };

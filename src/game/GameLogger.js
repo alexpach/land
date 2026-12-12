@@ -112,6 +112,7 @@ export class GameLogger {
                 submarinesCaught: 0,
                 bonusMoves: 0,
                 penaltyMoves: 0,
+                passes: 0,
                 noMoves: 0,
                 turns: 0
             };
@@ -128,6 +129,7 @@ export class GameLogger {
             else if (ev.action === 'NUKE_STRIKE') st.nukes++;
             else if (ev.action === 'SUBMARINE_CAPTURED') st.submarinesCaught++;
             else if (ev.action === 'TORPEDO_STRIKE') st.torpedoes++;
+            else if (ev.action === 'PASS') st.passes++;
             else if (ev.action === 'NO_MOVES') st.noMoves++;
             else if (ev.action === 'TURN_START') st.turns++;
             else if (ev.action === 'MYSTERY_BOX' && ev.details && ev.details.result === 'BONUS') {
@@ -141,6 +143,7 @@ export class GameLogger {
 
         return {
             winner: gameOverDetails.winner ?? -1,
+            reason: gameOverDetails.reason,
             ties: gameOverDetails.ties || [],
             scores: gameOverDetails.scores || [],
             winThreshold: gameOverDetails.winThreshold,

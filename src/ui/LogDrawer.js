@@ -17,10 +17,10 @@ export class LogDrawer {
         this.panel = document.createElement('div');
         this.panel.id = 'game-log-panel';
         this.panel.style.position = 'fixed';
-        this.panel.style.bottom = '12px';
+        this.panel.style.bottom = 'calc(var(--control-height, 52px) + 16px + env(safe-area-inset-bottom))';
         this.panel.style.left = '12px';
         this.panel.style.width = 'min(460px, calc(100vw - 24px))';
-        this.panel.style.height = '220px';
+        this.panel.style.height = 'min(220px, 54dvh)';
         this.panel.style.background = 'rgba(10, 12, 22, 0.88)';
         this.panel.style.border = '2px solid rgba(255,255,255,0.6)';
         this.panel.style.borderRadius = '6px';
@@ -181,8 +181,12 @@ export class LogDrawer {
             if (d.message) detailStr += d.message;
             else if (d.result) detailStr += d.result;
             if (event.action === 'GAME_START' && d.mapSize) detailStr += `Map:${d.mapSize}`;
-            if (event.action === 'TORPEDO_STRIKE' && d.victimId !== undefined) {
-                detailStr += `Hit P${d.victimId + 1}`;
+            if (d.destroyedPucks !== undefined) {
+                const losses = d.losses?.map((n, i) => n ? 'P' + (i + 1) + ' −' + n : '').filter(Boolean);
+                detailStr = d.destroyedPucks + (d.destroyedPucks === 1 ? ' puck' : ' pucks');
+                if (losses?.length) detailStr += ' (' + losses.join(', ') + ')';
+                detailStr += event.action === 'TORPEDO_STRIKE' ? ' • Land intact' : ' • ' + d.destroyedTiles + (d.destroyedTiles === 1 ? ' tile lost' : ' tiles lost');
+                if (event.action === 'NUKE_STRIKE') detailStr += ' • Fallout';
             }
             if (event.action === 'GAME_OVER') {
                 if (d.winner !== -1 && d.winner !== undefined) {

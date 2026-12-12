@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/png" href="./images/book_icon.png" />
   <script type="module" src="/src/main.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Land Game</title>
   <link href="/fonts/retro.css" rel="stylesheet">
   <style>
@@ -30,9 +30,11 @@
     }
 
     #controls-ui {
-      position: absolute;
-      bottom: 20px;
-      right: 20px;
+      position: fixed;
+      bottom: calc(14px + env(safe-area-inset-bottom));
+      right: calc(14px + env(safe-area-inset-right));
+      left: calc(14px + env(safe-area-inset-left));
+      pointer-events: none;
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
@@ -40,8 +42,17 @@
       z-index: 1000;
     }
 
+    #controls-ui button:disabled {
+      color: #b1bac6 !important;
+      border-color: #8192a4;
+      cursor: default;
+    }
+
     #controls-ui button {
-      background: #333;
+      pointer-events: auto;
+      min-height: 44px;
+      touch-action: manipulation;
+      background: #162337;
       color: white;
       border: 2px solid white;
       padding: 10px 15px;
@@ -426,6 +437,68 @@
       pointer-events: auto;
     }
 
+    .end-reason {
+      background: #07182de8;
+      padding: 8px;
+      text-align: center;
+      font-size: clamp(9px, 2.8vw, 13px);
+      margin-bottom: 12px;
+    }
+    @media (max-width: 600px), (max-height: 500px) {
+      #game-over-screen h1 { font-size: 18px !important; }
+      #game-over-screen > div:first-child { padding: 10px !important; margin-bottom: 6px !important; }
+      #restart-btn { font-size: 12px !important; padding: 12px !important; }
+    }
+
+    #impact-report {
+      position: fixed;
+      bottom: calc(var(--control-height, 50px) + 30px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1500;
+      color: #fff4c8;
+      background: #07182de8;
+      text-align: center;
+      padding: 10px 14px;
+      line-height: 1.8;
+      font-size: clamp(9px, 1.4vw, 13px);
+      width: max-content;
+      max-width: 84vw;
+      white-space: pre-line;
+      pointer-events: none;
+    }
+
+    body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+    #menu-btn {
+      position: fixed;
+      top: calc(12px + env(safe-area-inset-top));
+      right: calc(12px + env(safe-area-inset-right));
+    }
+    @media (max-width: 900px), (max-height: 500px) {
+      #controls-ui {
+        gap: 6px;
+        justify-content: center;
+        bottom: calc(9px + env(safe-area-inset-bottom));
+        left: calc(6px + env(safe-area-inset-left));
+        right: calc(6px + env(safe-area-inset-right));
+      }
+      #controls-ui button { padding: 7px 10px; font-size: 10px; }
+      #game-ui {
+        top: calc(10px + env(safe-area-inset-top));
+        left: calc(10px + env(safe-area-inset-left));
+        max-width: 76%;
+        font-size: 10px;
+      }
+      #ortelius-map-container > div { display: none; }
+      #turn-banner { font-size: 18px !important; }
+      #nuke-target-banner { font-size: 10px !important; max-width: 60vw; white-space: normal !important; }
+    }
+
+    @media (max-width: 374px) {
+      #controls-ui button { padding-inline: 7px; font-size: 9px; }
+      #game-ui { font-size: 9px; line-height: 1.38; }
+    }
+
     /* Mobile Responsiveness */
     @media (max-width: 600px) {
       .setup-container {
@@ -484,23 +557,6 @@
         aspect-ratio: 1;
       }
 
-      #game-ui {
-        font-size: 10px;
-        top: max(10px, env(safe-area-inset-top));
-        left: max(10px, env(safe-area-inset-left));
-        max-width: 85%;
-        /* Prevent text from hitting right edge */
-      }
-
-      #controls-ui {
-        bottom: max(10px, env(safe-area-inset-bottom));
-        right: max(10px, env(safe-area-inset-right));
-      }
-
-      #controls-ui button {
-        padding: 8px 10px;
-        font-size: 10px;
-      }
     }
 
     @media (max-height: 500px) {
@@ -522,6 +578,7 @@
 
 <body>
   <div id="error-overlay"></div>
+  <div id="impact-report" role="status" hidden></div>
   <script>
     const originalConsoleError = console.error;
     console.error = function (...args) {

@@ -1,4 +1,5 @@
 import { buildBoardGraph, simulateCaptures, isVertexProtected } from './AIEngine.js';
+import { canPass, closingMove } from './GameEngine.js';
 
 // Optional policy shared by the installed bots. It sees only the same public
 // snapshot as the individual puck planners. Returning null defers to that planner.
@@ -8,7 +9,7 @@ export function specialMove(ctx) {
     const graph = buildBoardGraph(connectivity);
     const source = [...silos].find(f => faceOwners.get(f) === me);
     const torpedo = players[me]?.torpedoes > 0;
-    const full = vertexOwners.size === graph.vertexCount;
+    const full = canPass(connectivity, vertexOwners, faceOwners, ctx.fallout);
     const value = v => !vertexOwners.has(v) ? 0 : vertexOwners.get(v) === me ? -1.6 : 1;
     let best = null;
     let bestValue = full ? 0 : 2.5;
@@ -38,6 +39,10 @@ export function specialMove(ctx) {
         }
     }
     if (best) return best;
+    if (full) {
+        const v = closingMove(connectivity, vertexOwners, faceOwners, me, ctx.fallout);
+        return vertexOwners.has(v) && ctx.movesRemaining < 2 ? -1 : v;
+    }
 
     // Prefer a finishable sighting, then check the next turn's possible water.
     const likely = new Set();

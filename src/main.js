@@ -13,7 +13,7 @@ import {
     getStrategyShortName
 } from './game/StrategyRegistry.js';
 import {
-    formatTileCoord,
+    formatTileCoord, canPass, closingMove,
     isPuckProtected as engineIsPuckProtected,
     computeEnclosedCaptures,
     getPlayerValidMoves,
@@ -23,6 +23,7 @@ import {
 import { createSeededRng } from './game/Random.js';
 import { createWorld, advanceFleet, claimTile, canLaunch, legalStrike, resolveStrike,
     winningScore, worldEnd, periscopes } from './game/World.js';
+import { oceanMaterial, atmosphere } from './ui/Ocean.js';
 import { buildLandscape, animateLaunch } from './ui/Landscape.js';
 import { OrteliusMapView } from './ui/OrteliusMapView.js';
 import { LogDrawer } from './ui/LogDrawer.js';
@@ -63,9 +64,19 @@ function getSpeedProfile() {
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.z = 5;
+// Fit the initial orbit to the narrow dimension without changing pinch zoom.
+function fitOrbit() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.zoom = Math.min(1.12, 1.42 * camera.aspect);
+    camera.updateProjectionMatrix();
+}
+fitOrbit();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setSize(window.innerWidth, window.innerHeight, false);
 document.body.appendChild(renderer.domElement);
 
 // Controls
@@ -84,12 +95,19 @@ controls.maxDistance = 10;
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); // Soft white light
 scene.add(ambientLight);
 
-const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1.0);
+const hemisphereLight = new THREE.HemisphereLight(0xeaf5ff, 0xffe1b4, 1.12);
 hemisphereLight.position.set(0, 20, 0);
 scene.add(hemisphereLight);
 
-const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-directionalLight.position.set(5, 10, 7);
+const directionalLight = new THREE.DirectionalLight(0xfff2d9, 2.03);
+directionalLight.position.set(-6, 9, 6);
+directionalLight.castShadow = true;
+const shadowSize = window.innerWidth <= 600 ? 1024 : 2048;
+directionalLight.shadow.mapSize.set(shadowSize, shadowSize);
+Object.assign(directionalLight.shadow.camera, { left:-3, right:3, bottom:-3, top:3, near:7, far:18 });
+directionalLight.shadow.camera.updateProjectionMatrix();
+directionalLight.shadow.normalBias = .006;
+directionalLight.shadow.bias = -.00024;
 scene.add(directionalLight);
 
 // Geometry Placeholder
@@ -107,6 +125,8 @@ function redrawLandscape() {
     landscape?.dispose();
     landscape = buildLandscape(world);
     gameGroup.add(landscape.root);
+    sky.visible = true;
+    for (const v of vertexOwners.keys()) setPuckScale(v, 1);
     const { vertices, edgeList, edgeToFaces } = world.connectivity;
     const grid = window.gridMesh.geometry;
     let index = 0;
@@ -145,6 +165,8 @@ function createGeometry() {
     if (vertexInstancedMesh) {
         gameGroup.remove(vertexInstancedMesh);
         vertexInstancedMesh.dispose();
+        vertexInstancedMesh.geometry.dispose();
+        vertexInstancedMesh.material.dispose();
     }
     if (window.gridMesh) {
         gameGroup.remove(window.gridMesh);
@@ -180,15 +202,10 @@ function createGeometry() {
     const radius = 2; // Fixed radius
     const geometry = new GoldbergGeometry(radius, detail);
 
-    // Use vertex colors
-    const material = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.5,
-        metalness: 0.1,
-        flatShading: true
-    });
+    const material = oceanMaterial();
 
     goldbergMesh = new THREE.Mesh(geometry, material);
+    goldbergMesh.receiveShadow = true;
     gameGroup.add(goldbergMesh);
 
     // Create Integrated Grid and Nodes
@@ -211,7 +228,7 @@ function createGeometry() {
 
         const gridMat = new THREE.LineBasicMaterial({
             color: 0xffffff,
-            opacity: 0.5,
+            opacity: 0.39,
             transparent: true,
             depthWrite: false, // Don't write to depth buffer to avoid occlusion issues with nodes
             polygonOffset: true,
@@ -239,23 +256,12 @@ function createGeometry() {
         const nodeRadius = avgEdgeLength * 0.10;
         currentNodeRadius = nodeRadius;
 
-        // Height = very low profile (e.g., 20% of radius or fixed small value)
-        const nodeHeight = nodeRadius * 0.4; // Flat puck
-
-        const nodeGeo = new THREE.CylinderGeometry(nodeRadius, nodeRadius, nodeHeight, 16);
-        // Rotate geometry so cylinder axis aligns with Z (default is Y)
-        // Actually, we will align Y to the normal, so default Cylinder orientation (Y-up) is fine.
-        // We just need to rotate the instance.
-
-        const nodeMat = new THREE.MeshPhysicalMaterial({
-            color: 0xffffff, // White base (tinted by instance color)
-            emissive: 0x000000, // Black base (we add glow in shader)
-            roughness: 0.1,
-            metalness: 0.1,
-            transmission: 0.6, // Glass-like
-            thickness: 1.0,
-            transparent: true, // Needed for alpha/transmission blend
-        });
+        // Beveled enamel counters remain legible against grass and snow.
+        const nodeHeight = nodeRadius * .64;
+        const profile = [[0,0],[.92,0],[1,.10],[1,.39],[.89,.56],[.76,.59],[.71,.54],[0,.54]];
+        const nodeGeo = new THREE.LatheGeometry(profile.map(([x,y]) =>
+            new THREE.Vector2(x * nodeRadius, (y - .27) * nodeRadius)), 28);
+        const nodeMat = new THREE.MeshStandardMaterial({ roughness:.29, metalness:.16 });
 
         // Custom shader to tint emissive with instance color
         nodeMat.onBeforeCompile = (shader) => {
@@ -265,13 +271,15 @@ function createGeometry() {
                 #include <emissivemap_fragment>
                 #ifdef USE_INSTANCING_COLOR
                     // Add instance color as emissive glow
-                    totalEmissiveRadiance += vColor.rgb * 0.8;
+                    totalEmissiveRadiance += vColor.rgb * 0.34;
                 #endif
                 `
             );
         };
 
         vertexInstancedMesh = new THREE.InstancedMesh(nodeGeo, nodeMat, vertices.length);
+        vertexInstancedMesh.frustumCulled = false;
+        vertexInstancedMesh.castShadow = true;
 
         const dummy = new THREE.Object3D();
         const color = new THREE.Color();
@@ -497,8 +505,9 @@ function getFaceCentroid(connectivity, faceIdx) {
 function getClickedFaceIndex3D() {
     if (!goldbergMesh) return -1;
     raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObject(goldbergMesh);
+    const intersects = raycaster.intersectObjects([goldbergMesh, landscape.terrain.mesh], false);
     if (intersects.length === 0) return -1;
+    if (intersects[0].object === landscape.terrain.mesh) return landscape.terrain.tileLookup[intersects[0].faceIndex];
 
     const offset = intersects[0].faceIndex * 3;
     return goldbergMesh.geometry.userData.connectivity.faces.findIndex(({ bufferRange: range }) =>
@@ -692,15 +701,15 @@ function toggleVertexSelection(index, isFromAI = false) {
     }
 }
 
-function handleNoMovesForPlayer(player) {
+function handleNoMovesForPlayer(player, passed = false) {
     if (!gameState || gameState.isGameOver) return;
 
     gameState.consecutiveNoMoveTurns = (gameState.consecutiveNoMoveTurns || 0) + 1;
-    gameState.noMovesNotice = `${player.name} has no more moves!`;
+    gameState.noMovesNotice = player.name + (passed ? ' passed' : ' has no more moves!');
 
-    gameLogger.log(player, 'NO_MOVES', null, { message: 'No valid moves available' });
+    gameLogger.log(player, passed ? 'PASS' : 'NO_MOVES', null, { message: gameState.noMovesNotice });
     updateLogUI();
-    showTurnBanner(`${player.name} has no more moves!`, new THREE.Color(0xff7744));
+    showTurnBanner(gameState.noMovesNotice, new THREE.Color(0xff7744));
     updateTurnUI();
 
     const endCheck = worldEnd(world, gameState.consecutiveNoMoveTurns);
@@ -746,9 +755,11 @@ function switchTurn() {
 
     const hadScopes = periscopes(world).size > 0;
     advanceFleet(world);
-    if (hadScopes || periscopes(world).size) redrawLandscape();
+    if (hadScopes || periscopes(world).size) landscape.updateScopes();
     updateLogUI();
-    if (!valid.hasAnyMove && !canLaunch(world, currentPlayer.id)) {
+    const closed = canPass(connectivity, vertexOwners, faceOwners, world.fallout);
+    const finish = closed ? closingMove(connectivity, vertexOwners, faceOwners, currentPlayer.id, world.fallout) : -1;
+    if ((!valid.hasAnyMove || (closed && finish < 0)) && !canLaunch(world, currentPlayer.id)) {
         handleNoMovesForPlayer(currentPlayer);
         return;
     }
@@ -773,7 +784,8 @@ function switchTurn() {
     }, getSpeedProfile().turnBannerDelay);
 
     updateTurnUI();
-    rotateCameraToPlayer(currentPlayer);
+    if (finish >= 0 && currentPlayer.type === 'human') rotateToVertex(finish);
+    else rotateCameraToPlayer(currentPlayer);
 }
 
 async function handleAITurn(player) {
@@ -828,7 +840,7 @@ async function handleAITurn(player) {
             await playDelay(moveTiming.aiPostMoveDelay);
         } else {
             console.log(`AI ${player.name} has no valid moves!`);
-            handleNoMovesForPlayer(player);
+            handleNoMovesForPlayer(player, canPass(connectivity, vertexOwners, faceOwners, world.fallout));
             break;
         }
     }
@@ -987,6 +999,7 @@ function captureTerritory(playerId) {
 function gameOver(winnerId, tiePlayers = []) {
     if (gameState.isGameOver) return; // Prevent multiple calls
     gameState.isGameOver = true;
+    document.getElementById('impact-report').hidden = true;
     gameState.isInputLocked = true; // Lock everything
 
     // Create Game Over Screen
@@ -994,7 +1007,8 @@ function gameOver(winnerId, tiePlayers = []) {
     if (!screen) {
         screen = document.createElement('div');
         screen.id = 'game-over-screen';
-        screen.style.position = 'absolute';
+        screen.style.position = 'fixed';
+        screen.style.boxSizing = 'border-box';
         screen.style.top = '0';
         screen.style.left = '0';
         screen.style.width = '100%';
@@ -1008,7 +1022,7 @@ function gameOver(winnerId, tiePlayers = []) {
         screen.style.fontFamily = "'Press Start 2P', cursive";
         screen.style.color = 'white';
         screen.style.pointerEvents = 'none'; // Allow clicking through to map
-        screen.style.padding = '0 0 40px 0'; // Padding at bottom
+        screen.style.padding = '0 8px calc(var(--control-height, 50px) + 12px + env(safe-area-inset-bottom))';
         document.body.appendChild(screen);
     }
 
@@ -1057,8 +1071,17 @@ function gameOver(winnerId, tiePlayers = []) {
         `;
     }
 
+    const reason = worldEnd(world, gameState.consecutiveNoMoveTurns).reason;
+    const explanation = {
+        board_full: 'No more captures available',
+        no_moves: 'All players passed',
+        all_faces: 'All playable tiles claimed',
+        majority: 'Goal reached'
+    }[reason];
+
     screen.innerHTML = `
         ${content}
+        <div class="end-reason">${explanation ?? ''}</div>
         <button id="restart-btn" style="
             pointer-events: auto;
             padding: 15px 30px;
@@ -1073,15 +1096,15 @@ function gameOver(winnerId, tiePlayers = []) {
         ">MAIN MENU</button>
     `;
 
-    document.getElementById('restart-btn').addEventListener('click', () => {
-        location.reload();
-    });
+    document.getElementById('restart-btn').addEventListener('click', returnToSetup);
 
 
+    updateTurnUI();
     // Log Game Over
     gameLogger.log(null, 'GAME_OVER', null, {
         winner: winnerId,
         ties: tiePlayers,
+        reason,
         scores: gameState.scores, winThreshold: winningScore(world), fallout: [...world.fallout]
     });
     updateLogUI();
@@ -1101,12 +1124,22 @@ function resetFaceColorToDefault(connectivity, faceIdx) {
     }
 }
 
+let impactTimer;
 function showDamage(damage, target, type) {
     const { connectivity } = world;
+    const report = document.getElementById('impact-report');
+    const losses = damage.losses.map((n, i) => n ? 'P' + (i + 1) + ' lost ' + n + (n === 1 ? ' puck' : ' pucks') : '').filter(Boolean);
+    const effect = type === 'torpedo' ? 'TORPEDO • Land intact' :
+        type === 'nuke' ? 'FALLOUT • ' + (damage.unclaimedFaces.length ? '1 tile lost' : 'Neutral tile') : 'BOMB';
+    report.textContent = effect + '\n' + (losses.join('  ') || 'No pucks hit');
+    report.hidden = false;
+    clearTimeout(impactTimer);
+    impactTimer = setTimeout(() => { report.hidden = true; }, 4200);
     for (const v of damage.removedVertices) {
         gameState.pucksPlacedInTurn.delete(v);
         aiMoveTrail?.removeMove(v);
-        createFlyingPuck(v, connectivity.vertices[v]);
+        createFlyingPuck(v, landscape.terrain.corners[v] ?? connectivity.vertices[v]);
+        orteliusMap.addRipple(connectivity.vertices[v], '#fff19d', 1500);
         setPuckScale(v, 0);
         setPointColor(v, .533, .533, .533);
     }
@@ -1477,10 +1510,11 @@ function openMysteryBox(playerId, faceIdx, { instanceId, reward, damage }) {
 }
 
 function createFlyingPuck(vIdx, position) {
-    const geometry = new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16);
+    const geometry = new THREE.CylinderGeometry(currentNodeRadius, currentNodeRadius, currentNodeRadius * .6, 24);
+    const color = new THREE.Color();
+    vertexInstancedMesh.getColorAt(vIdx, color);
     const material = new THREE.MeshStandardMaterial({
-        color: 0x333333,
-        emissive: 0x110000
+        color, emissive: color, emissiveIntensity: .42
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.copy(position);
@@ -1508,7 +1542,7 @@ function createFlyingPuck(vIdx, position) {
             return;
         }
 
-        mesh.position.add(direction.clone().multiplyScalar(0.012));
+        mesh.position.copy(position).addScaledVector(direction, progress * 2.3);
         mesh.rotation.x += 0.08;
         mesh.rotation.z += 0.08;
         material.opacity = 1 - progress;
@@ -1604,7 +1638,7 @@ function createMushroomCloud(position, isNuke = false) {
 function showFloatingText(text, color, position) {
     const div = document.createElement('div');
     div.innerText = text;
-    div.style.position = 'absolute';
+    div.style.position = 'fixed';
     div.style.color = color;
     div.style.fontFamily = "'Press Start 2P', cursive";
     div.style.fontSize = '24px';
@@ -1648,13 +1682,13 @@ function showFloatingText(text, color, position) {
 function setPuckScale(index, scale) {
     const connectivity = goldbergMesh.geometry.userData.connectivity;
     if (!connectivity) return;
-    const v = connectivity.vertices[index];
+    const v = landscape?.terrain.supports[index] ?? connectivity.vertices[index];
 
     const dummy = new THREE.Object3D();
     const normal = v.clone().normalize();
     const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
 
-    dummy.position.copy(v);
+    dummy.position.copy(v).addScaledVector(normal, currentNodeRadius * .48);
     dummy.quaternion.copy(quaternion);
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
@@ -1680,8 +1714,7 @@ function updateHover() {
 
     raycaster.setFromCamera(mouse, camera);
 
-    // Raycast against the LAND (sphere), not the pucks
-    const intersects = raycaster.intersectObject(goldbergMesh);
+    const intersects = raycaster.intersectObjects([goldbergMesh, landscape.terrain.mesh], false);
 
     if (intersects.length > 0) {
         // Fix: Convert world point to local point because the mesh (gameGroup) is rotating!
@@ -1698,7 +1731,7 @@ function updateHover() {
 
         // Simple iteration is fast enough for < 1000 points
         for (let i = 0; i < vertices.length; i++) {
-            const d = point.distanceToSquared(vertices[i]);
+            const d = point.distanceToSquared(landscape.terrain.corners[i] ?? vertices[i]);
             if (d < minDist) {
                 minDist = d;
                 closestIdx = i;
@@ -1745,7 +1778,7 @@ function showTurnBanner(text, color) {
     if (!banner) {
         banner = document.createElement('div');
         banner.id = 'turn-banner';
-        banner.style.position = 'absolute';
+        banner.style.position = 'fixed';
         banner.style.top = '15%'; // Move to top
         banner.style.left = '50%';
         banner.style.transform = 'translate(-50%, -50%)';
@@ -1803,20 +1836,32 @@ function updateTurnUI() {
         }
     });
 
-    const hint = canInteract() && !gameState.armed && [...world.silos].some(f => faceOwners.get(f) === currentPlayer.id)
+    const closed = canPass(world.connectivity, vertexOwners, faceOwners, world.fallout);
+    const suggest = canInteract() && !gameState.armed && closed
+        ? closingMove(world.connectivity, vertexOwners, faceOwners, currentPlayer.id, world.fallout) : -1;
+    gameState.suggestedVertex = suggest;
+    moveRing.visible = suggest >= 0;
+    if (moveRing.visible) {
+        const point = landscape.terrain.supports[suggest] ?? world.connectivity.vertices[suggest];
+        moveRing.position.copy(point).setLength(point.length() + currentNodeRadius * .95);
+        moveRing.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), point.clone().normalize());
+        moveRing.scale.setScalar(currentNodeRadius);
+    }
+    const hint = suggest >= 0 ? (vertexOwners.has(suggest) ? 'Steal the marked puck or pass' : 'Fill the marked corner or pass')
+        : canInteract() && !gameState.armed && [...world.silos].some(f => faceOwners.get(f) === currentPlayer.id)
         ? 'Click a silo to launch' : '';
-    const extraStatusHtml = `<div style="font-size:11px;color:#ffdb88">${gameState.noMovesNotice || hint}</div>`;
+    const extraStatusHtml = `<div style="font-size:min(1em, 11px);color:#ffdb88">${gameState.noMovesNotice || hint}</div>`;
 
     ui.innerHTML = `
         <div>Turn: <span style="color:#${currentPlayer.color.getHexString()}">${currentPlayer.name}</span></div>
         <div>Moves left: ${movesLeft}</div>
         <div style="margin-top: 10px; color: #ffcc00;">Tiles left: ${tilesLeft}</div>
         ${extraStatusHtml}
-        <br>
-        <div>Goal: ${winningScore(world)} tiles</div>
+        <div style="margin-top: 6px">Goal: ${winningScore(world)} tiles</div>
         ${scoresHtml}
     `;
 
+    updateGaps();
     const strike = document.getElementById('strike-btn');
     if (strike) {
         strike.style.display = canInteract() && (gameState.armed || (currentPlayer.torpedoes && vertexOwners.size))
@@ -1824,13 +1869,10 @@ function updateTurnUI() {
         strike.innerText = gameState.armed ? 'CANCEL' : 'TORPEDO (' + currentPlayer.torpedoes + ')';
     }
 
-    // Show Pass button for human players on a full board so they can never deadlock
     const passBtn = document.getElementById('pass-turn-btn');
-    if (passBtn && goldbergMesh && goldbergMesh.geometry) {
-        const connectivity = goldbergMesh.geometry.userData.connectivity;
-        const boardFull = connectivity && vertexOwners.size === connectivity.vertices.length;
-        const canPass = canInteract() && boardFull && !gameState.armed;
-        passBtn.style.display = canPass ? 'inline-block' : 'none';
+    if (passBtn) {
+        passBtn.disabled = !closed || !canInteract() || !!gameState.armed;
+        passBtn.title = closed ? 'Pass the rest of your turn' : 'Pass when all unclaimed playable corners are filled';
     }
 
     if (orteliusMap && orteliusMap.visible) {
@@ -1846,6 +1888,12 @@ function createControlsUI(musicUrl) {
         document.body.appendChild(controls);
     }
     controls.innerHTML = '';
+    if (!controls.dataset.measured) {
+        controls.dataset.measured = 'true';
+        new ResizeObserver(() => {
+            document.documentElement.style.setProperty('--control-height', controls.offsetHeight + 'px');
+        }).observe(controls);
+    }
 
     // Globe / Ortelius 2D Map toggle button
     const mapBtn = document.createElement('button');
@@ -1883,19 +1931,19 @@ function createControlsUI(musicUrl) {
     });
     controls.appendChild(strike);
 
-    // Pass Turn button (shown on full boards when human has no productive move)
+    // Keep the control in place while its availability changes.
     const passBtn = document.createElement('button');
     passBtn.id = 'pass-turn-btn';
     passBtn.innerText = 'PASS';
     passBtn.title = 'Skip turn when no moves remain';
-    passBtn.style.display = 'none';
+    passBtn.disabled = true;
     passBtn.style.color = '#ffaa44';
     passBtn.addEventListener('click', () => {
         if (!gameState || gameState.isGameOver) return;
         const cur = gameState.players[gameState.currentPlayerIndex];
-        if (canInteract() && !gameState.armed && vertexOwners.size === world.connectivity.vertices.length) {
+        if (canInteract() && !gameState.armed && canPass(world.connectivity, vertexOwners, faceOwners, world.fallout)) {
             gameState.isInputLocked = true;
-            handleNoMovesForPlayer(cur);
+            handleNoMovesForPlayer(cur, true);
         }
     });
     controls.appendChild(passBtn);
@@ -2404,6 +2452,8 @@ function launchMatch({ mapSize = 'Medium', movesPerTurn = 3, musicUrl = '', play
 }
 
 function initGame(players, movesPerTurn, musicUrl) {
+    document.getElementById('impact-report').hidden = true;
+    clearTimeout(impactTimer);
     const resolvedMoves = movesPerTurn || parseInt(document.getElementById('moves-per-turn').value) || 3;
     // Initialize Game State
     gameState = {
@@ -2601,9 +2651,10 @@ window.__landGame = {
 
 // Resize Handler
 window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    fitOrbit();
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    controls.handleResize();
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
 });
 
 // Auto-Rotation State
@@ -2702,9 +2753,39 @@ createStarfield();
 // Game Group (for rotation)
 const gameGroup = new THREE.Group();
 scene.add(gameGroup);
+const sky = atmosphere(2.14);
+sky.visible = false;
+gameGroup.add(sky);
+
+const maxVertices = 20 * (Math.max(...Object.values(mapSizes)) + 1) ** 2;
+const gaps = new THREE.InstancedMesh(new THREE.RingGeometry(.73, 1, 20),
+    new THREE.MeshBasicMaterial({ color: 0xfff4bf, side: THREE.DoubleSide }), maxVertices);
+gaps.frustumCulled = false;
+gaps.count = 0;
+gameGroup.add(gaps);
+
+function updateGaps() {
+    gaps.count = 0;
+    const marker = new THREE.Object3D();
+    for (const [i, point] of landscape.terrain.supports.entries()) {
+        if (!point || vertexOwners.has(i)) continue;
+        const normal = point.clone().normalize();
+        marker.position.copy(point).addScaledVector(normal, currentNodeRadius * .44);
+        marker.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), normal);
+        marker.scale.setScalar(currentNodeRadius);
+        marker.updateMatrix();
+        gaps.setMatrixAt(gaps.count++, marker.matrix);
+    }
+    gaps.instanceMatrix.needsUpdate = true;
+}
+
 
 // Modular UI components (3D AI move trail, Ortelius Oval 2D Map, Game Log Drawer)
 const aiMoveTrail = new AIMoveTrail3D(gameGroup);
+const moveRing = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.12, 48),
+    new THREE.MeshBasicMaterial({ color: 0xffe636, side: THREE.DoubleSide }));
+moveRing.visible = false;
+gameGroup.add(moveRing);
 
 const logDrawer = new LogDrawer({
     gameLogger,
@@ -2724,9 +2805,10 @@ const orteliusMap = new OrteliusMapView({
         mysteryBoxData,
         players: gameState ? gameState.players : [],
         aiMoveTrail: aiMoveTrail.getEntries(),
-        world,
+        world, regions: landscape?.regions,
         playerId: gameState?.currentPlayerIndex,
         launchSource: gameState?.launchSource,
+        suggestedVertex: gameState?.suggestedVertex,
         isNukeTargeting: gameState?.armed?.type === 'nuke',
         isTorpedoTargeting: gameState?.armed?.type === 'torpedo',
         canInteract: canInteract()
@@ -2765,6 +2847,12 @@ function animate() {
         }
     }
 
+    if (orteliusMap.visible) return;
+    if (landscape) {
+        const seconds = performance.now() / 1000;
+        landscape.terrain.animate(seconds);
+        goldbergMesh.material.userData.clock.value = seconds;
+    }
     renderer.render(scene, camera);
 }
 
