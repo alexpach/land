@@ -26,6 +26,7 @@ import {
     applyMovePenalty,
     resolveTurnMaxMoves
 } from './game/GameEngine.js';
+import { bindGlobeInput } from './ui/GlobeInput.js';
 import { OrteliusMapView } from './ui/OrteliusMapView.js';
 import { LogDrawer } from './ui/LogDrawer.js';
 import { AIMoveTrail3D } from './ui/AIMoveTrail3D.js';
@@ -446,27 +447,6 @@ function createMysteryBoxes() {
     gameGroup.add(mysteryBoxMesh);
 }
 
-// Interaction Handler
-// Interaction Handler
-let isDragging = false;
-let startCameraPos = new THREE.Vector3();
-const dragAngleThreshold = 10; // degrees
-
-function onMouseDown(event) {
-    isDragging = false;
-    startCameraPos.copy(camera.position);
-}
-
-function onMouseUp(event) {
-    const angle = startCameraPos.angleTo(camera.position) * (180 / Math.PI);
-
-    if (angle > dragAngleThreshold) {
-        isDragging = true;
-    } else {
-        isDragging = false;
-    }
-}
-
 function getFaceCentroid(connectivity, faceIdx) {
     const face = connectivity.faces[faceIdx];
     const centroid = new THREE.Vector3();
@@ -499,12 +479,23 @@ function getClickedFaceIndex3D() {
     return bestFace;
 }
 
-function onMouseClick(event) {
-    if (isDragging) return;
-    if (orteliusMap && orteliusMap.visible) return;
-    if (event.target && event.target.closest && (event.target.closest('#controls-ui') || event.target.closest('#game-log-panel') || event.target.closest('#setup-screen') || event.target.closest('#menu-btn'))) {
+function updateGlobeHover(event) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    if (gameState && gameState.pendingNukePlayerId !== null) {
+        renderer.domElement.style.cursor = 'crosshair';
         return;
     }
+    renderer.domElement.style.cursor = 'default';
+    updateHover();
+}
+
+function selectOnGlobe(event) {
+    if (orteliusMap.visible) return;
+    // A stationary tap may have no preceding move event.
+    updateGlobeHover(event);
 
     if (gameState && gameState.pendingNukePlayerId !== null) {
         const currentPlayer = gameState.players[gameState.currentPlayerIndex];
@@ -517,93 +508,12 @@ function onMouseClick(event) {
         return;
     }
 
-    // Use hoveredVertex directly!
     if (hoveredVertex !== null) {
         toggleVertexSelection(hoveredVertex);
     }
 }
 
-function onMouseMove(event) {
-    if (orteliusMap && orteliusMap.visible) return;
-    // Update mouse for raycaster (normalized coordinates)
-    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-
-    if (gameState && gameState.pendingNukePlayerId !== null) {
-        renderer.domElement.style.cursor = 'crosshair';
-        return;
-    }
-    renderer.domElement.style.cursor = 'default';
-
-    updateHover();
-}
-
-window.addEventListener('mousedown', onMouseDown);
-window.addEventListener('mouseup', onMouseUp);
-window.addEventListener('click', onMouseClick);
-window.addEventListener('mousemove', onMouseMove);
-
-// Touch Support
-function onTouchStart(event) {
-    if (event.touches.length > 1) return; // Ignore multi-touch (pinch zoom handled by controls?)
-
-    onInteractionStart();
-    isDragging = false;
-    startCameraPos.copy(camera.position);
-
-    // Update mouse for raycaster
-    const touch = event.touches[0];
-    mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
-
-    updateHover();
-}
-
-function onTouchMove(event) {
-    if (event.touches.length > 1) return;
-
-    const touch = event.touches[0];
-    mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
-
-    // Optional: Update hover while dragging? 
-    // Usually better to only update on tap for performance/clarity on mobile
-}
-
-function onTouchEnd(event) {
-    // Calculate drag distance/angle
-    const angle = startCameraPos.angleTo(camera.position) * (180 / Math.PI);
-
-    if (angle > dragAngleThreshold) {
-        isDragging = true;
-    } else {
-        isDragging = false;
-        // It was a tap!
-        // We need to re-run raycast because 'hoveredVertex' might be stale if we didn't update during move
-        // Or just rely on the last touchstart position.
-
-        if (orteliusMap && orteliusMap.visible) return;
-        if (gameState && gameState.pendingNukePlayerId !== null) {
-            const currentPlayer = gameState.players[gameState.currentPlayerIndex];
-            if (currentPlayer && currentPlayer.type === 'human') {
-                const targetFace = getClickedFaceIndex3D();
-                if (targetFace !== -1) {
-                    executeNukeStrike(targetFace);
-                }
-            }
-            return;
-        }
-        // Let's force an update
-        updateHover();
-        if (hoveredVertex !== null) {
-            toggleVertexSelection(hoveredVertex);
-        }
-    }
-}
-
-window.addEventListener('touchstart', onTouchStart, { passive: false });
-window.addEventListener('touchmove', onTouchMove, { passive: false });
-window.addEventListener('touchend', onTouchEnd);
+bindGlobeInput(renderer.domElement, { onHover: updateGlobeHover, onSelect: selectOnGlobe });
 
 function toggleVertexSelection(index, isFromAI = false) {
     if (!gameState || gameState.isGameOver) return;
@@ -2892,10 +2802,9 @@ function onInteractionEnd() {
     }, 5000);
 }
 
-window.addEventListener('mousedown', onInteractionStart);
-window.addEventListener('mouseup', onInteractionEnd);
-window.addEventListener('touchstart', onInteractionStart);
-window.addEventListener('touchend', onInteractionEnd);
+window.addEventListener('pointerdown', onInteractionStart);
+window.addEventListener('pointerup', onInteractionEnd);
+window.addEventListener('pointercancel', onInteractionEnd);
 
 // Starfield
 let starfield;
