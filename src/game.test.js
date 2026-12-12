@@ -17,6 +17,25 @@ import {
 } from './game/GameEngine.js';
 import { projectOrtelius, wrapLongitude, rotateSpherePoint, buildOrteliusFacePolygons } from './ui/OrteliusMapView.js';
 import { GameLogger } from './game/GameLogger.js';
+import {
+    BAKEOFF_ENTRANTS,
+    DEFAULT_BOT_BUDGET_MS,
+    chooseStrategyMove,
+    dispatchStrategyMove,
+    getDefaultTournamentEntrants,
+    getSelectableAIStrategies,
+    isStrategyInstalled,
+    registerDiscoveredBotModules,
+    registerStrategyModule,
+    unregisterStrategy
+} from './game/StrategyRegistry.js';
+import {
+    buildRoundRobinSchedule,
+    createSeededRng,
+    runSimulatedMatch,
+    runTournamentAsync,
+    summarizeTournamentResults
+} from './game/TournamentEngine.js';
 
 function createSmallBoard() {
     const geom = new GoldbergGeometry(2, 1); // Small map: 42 faces, 80 vertices
@@ -496,5 +515,250 @@ describe('GameLogger', () => {
         expect(logger.summary.statsByPlayer[0].captures).toBe(1);
         expect(logger.summary.statsByPlayer[0].nukes).toBe(1);
         expect(logger.summary.statsByPlayer[0].torpedoes).toBe(1);
+    });
+});
+
+describe('StrategyRegistry & Dispatch', () => {
+    it('keeps uninstalled bakeoff entrants out of the selectable roster until registered', () => {
+        const selectableIds = getSelectableAIStrategies().map(s => s.id);
+        expect(selectableIds).toContain('easy');
+        expect(selectableIds).toContain('medium');
+        expect(selectableIds).toContain('hard');
+        for (const entrant of BAKEOFF_ENTRANTS) {
+            expect(isStrategyInstalled(entrant.id)).toBe(false);
+            expect(selectableIds).not.toContain(entrant.id);
+        }
+        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'luna-6-high')).toMatchObject({ name: 'GPT-6 Luna High', shortName: 'LUNA' });
+        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'mythos-5-2-high')).toMatchObject({ name: 'Claude Mythos 5.2 High', shortName: 'MYTH' });
+        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'sonnet-5-5-high')).toMatchObject({ name: 'Claude Sonnet 5.5 High', shortName: 'SONN' });
+        expect(getDefaultTournamentEntrants({ includeHardBaseline: true })).toEqual(['hard']);
+        expect(getDefaultTournamentEntrants({ includeHardBaseline: false })).toEqual([]);
+    });
+
+    it('registers discovered model modules, isolates live state, and enforces strict -1 for model bots', () => {
+        const connectivity = createSmallBoard();
+        const vertexOwners = new Map([[0, 0]]);
+        const faceOwners = new Map();
+        const scores = [0, 0];
+        const received = [];
+
+        const registeredCount = registerDiscoveredBotModules({
+            './bots/sol-6-2-high.js': {
+                chooseMove(ctx) {
+                    received.push({
+                        hasRng: typeof ctx.rng === 'function',
+                        budgetMs: ctx.budgetMs,
+                        difficulty: ctx.difficulty
+                    });
+                    // Attempt to mutate passed state; live maps must stay untouched
+                    ctx.vertexOwners.set(99, 1);
+                    ctx.scores[0] = 999;
+                    return 1;
+                }
+            },
+            './bots/astra-6-2-high.js': {
+                notChooseMove() { return 2; }
+            }
+        });
+
+        try {
+            expect(registeredCount).toBe(1);
+            expect(isStrategyInstalled('sol-6-2-high')).toBe(true);
+            expect(isStrategyInstalled('astra-6-2-high')).toBe(false);
+            expect(getSelectableAIStrategies().some(s => s.id === 'sol-6-2-high' && s.name === 'Sol 6.2 High')).toBe(true);
+
+            const res = dispatchStrategyMove('sol-6-2-high', {
+                connectivity,
+                vertexOwners,
+                faceOwners,
+                mysteryBoxData: new Map(),
+                playerId: 1,
+                difficulty: 'sol-6-2-high',
+                movesRemaining: 3,
+                players: [{ id: 0 }, { id: 1 }],
+                scores,
+                rng: createSeededRng('dispatch-seed'),
+                budgetMs: DEFAULT_BOT_BUDGET_MS
+            });
+
+            expect(res.isLegal).toBe(true);
+            expect(res.move).toBe(1);
+            expect(received[0]).toEqual({ hasRng: true, budgetMs: 100, difficulty: 'sol-6-2-high' });
+            expect(vertexOwners.has(99)).toBe(false);
+            expect(scores[0]).toBe(0);
+
+            // Register a bot returning -1 when legal moves exist: must be flagged illegal for models
+            registerStrategyModule('test-bad-pass', { chooseMove: () => -1 }, { name: 'Bad Pass Bot', kind: 'model' });
+            const badRes = dispatchStrategyMove('test-bad-pass', {
+                connectivity,
+                vertexOwners,
+                faceOwners,
+                mysteryBoxData: new Map(),
+                playerId: 1,
+                movesRemaining: 3,
+                players: [{ id: 0 }, { id: 1 }],
+                scores
+            });
+            expect(badRes.isLegal).toBe(false);
+            // chooseStrategyMove still provides a safe legal fallback for live play
+            const safeFallback = chooseStrategyMove('test-bad-pass', {
+                connectivity,
+                vertexOwners,
+                faceOwners,
+                mysteryBoxData: new Map(),
+                playerId: 1,
+                movesRemaining: 3,
+                players: [{ id: 0 }, { id: 1 }],
+                scores
+            });
+            expect(safeFallback).toBeGreaterThanOrEqual(0);
+        } finally {
+            unregisterStrategy('sol-6-2-high');
+            unregisterStrategy('test-bad-pass');
+        }
+
+        // Builtins cannot be unregistered
+        expect(unregisterStrategy('hard')).toBe(false);
+    });
+
+    it('preserves voluntary -1 pass for built-in bots on full boards with no productive steal', () => {
+        const connectivity = createSmallBoard();
+        const vertexOwners = new Map();
+        const faceOwners = new Map();
+
+        // Fill all 80 vertices alternating owners so no face has N-1 vertices of a single owner
+        for (let v = 0; v < connectivity.vertices.length; v++) {
+            vertexOwners.set(v, v % 2);
+        }
+
+        const res = dispatchStrategyMove('medium', {
+            connectivity,
+            vertexOwners,
+            faceOwners,
+            mysteryBoxData: new Map(),
+            playerId: 0,
+            movesRemaining: 1,
+            players: [{ id: 0 }, { id: 1 }],
+            scores: [0, 0],
+            rng: createSeededRng('builtin-pass')
+        });
+        expect(res.move).toBe(-1);
+        expect(res.isLegal).toBe(true);
+    });
+});
+
+describe('TournamentEngine', () => {
+    it('builds deterministic head-to-head round-robin schedules with paired seat swaps on each seed', () => {
+        const s1 = buildRoundRobinSchedule({
+            entrants: ['hard', 'bot-a', 'bot-b'],
+            baseSeed: 2026,
+            seedPairsPerMatchup: 2,
+            mapSize: 'Small',
+            movesPerTurn: 3
+        });
+        const s2 = buildRoundRobinSchedule({
+            entrants: ['hard', 'bot-a', 'bot-b'],
+            baseSeed: 2026,
+            seedPairsPerMatchup: 2,
+            mapSize: 'Small',
+            movesPerTurn: 3
+        });
+
+        expect(s1).toEqual(s2);
+        // 3 unordered pairs * 2 seed pairs * 2 seat orders = 12 games
+        expect(s1.length).toBe(12);
+
+        for (let k = 0; k < s1.length; k += 2) {
+            const gA = s1[k];
+            const gB = s1[k + 1];
+            expect(gA.seed).toBe(gB.seed);
+            expect(gA.seatOrder).toBe('normal');
+            expect(gB.seatOrder).toBe('swapped');
+            expect(gA.strategies[0]).toBe(gB.strategies[1]);
+            expect(gA.strategies[1]).toBe(gB.strategies[0]);
+        }
+    });
+
+    it('reproduces identical match outcomes for the same seed without built-in illegal moves', () => {
+        const run1 = runSimulatedMatch({
+            mapSize: 'Small',
+            movesPerTurn: 3,
+            strategies: ['hard', 'medium'],
+            seed: 'quality-check',
+            collectLog: false
+        });
+        const run2 = runSimulatedMatch({
+            mapSize: 'Small',
+            movesPerTurn: 3,
+            strategies: ['hard', 'medium'],
+            seed: 'quality-check',
+            collectLog: false
+        });
+
+        expect(run1.metrics.scores).toEqual(run2.metrics.scores);
+        expect(run1.metrics.winner).toBe(run2.metrics.winner);
+        expect(run1.metrics.turns).toBe(run2.metrics.turns);
+        expect(run1.metrics.endReason).toBe(run2.metrics.endReason);
+        expect(run1.metrics.illegalMovesByPlayer).toEqual([0, 0]);
+    });
+
+    it('tallies rankings, wins/draws/losses, mean territory, move times, and turn-capped games', () => {
+        const summary = summarizeTournamentResults(['hard', 'medium'], [
+            {
+                spec: { gameIndex: 0, pairIndex: 0, seed: '100', seatOrder: 'normal', strategies: ['hard', 'medium'] },
+                metrics: {
+                    winner: 0, ties: [], scores: [22, 10], turns: 28, endReason: 'majority', isTurnCapped: false,
+                    moveTimesByPlayer: [{ totalMs: 40, count: 10 }, { totalMs: 5, count: 10 }],
+                    illegalMovesByPlayer: [0, 0]
+                }
+            },
+            {
+                spec: { gameIndex: 1, pairIndex: 0, seed: '100', seatOrder: 'swapped', strategies: ['medium', 'hard'] },
+                metrics: {
+                    winner: -1, ties: [0, 1], scores: [14, 14], turns: 160, endReason: 'turn_cap', isTurnCapped: true,
+                    moveTimesByPlayer: [{ totalMs: 15, count: 10 }, { totalMs: 60, count: 10 }],
+                    illegalMovesByPlayer: [0, 0]
+                }
+            }
+        ]);
+
+        expect(summary.totals).toEqual({ completedGames: 2, turnCappedGames: 1, draws: 1 });
+        expect(summary.standings[0].id).toBe('hard');
+        expect(summary.standings[0].wins).toBe(1);
+        expect(summary.standings[0].draws).toBe(1);
+        expect(summary.standings[0].losses).toBe(0);
+        expect(summary.standings[0].points).toBe(1.5);
+        expect(summary.standings[0].meanTerritory).toBeCloseTo(18, 5);
+        expect(summary.standings[0].meanMoveMs).toBeCloseTo(5, 5);
+        expect(summary.standings[0].turnCappedGames).toBe(1);
+
+        expect(summary.standings[1].id).toBe('medium');
+        expect(summary.standings[1].wins).toBe(0);
+        expect(summary.standings[1].draws).toBe(1);
+        expect(summary.standings[1].losses).toBe(1);
+        expect(summary.standings[1].meanTerritory).toBeCloseTo(12, 5);
+        expect(summary.standings[1].meanMoveMs).toBeCloseTo(1, 5);
+
+        expect(summary.matches[0].isTurnCapped).toBe(false);
+        expect(summary.matches[1].isTurnCapped).toBe(true);
+        expect(summary.matches[1].endReason).toBe('turn_cap');
+    });
+
+    it('runs an async seeded round-robin tournament end-to-end with progress updates', async () => {
+        const phases = [];
+        const res = await runTournamentAsync({
+            entrants: ['hard', 'easy'],
+            mapSize: 'Small',
+            movesPerTurn: 3,
+            baseSeed: 77,
+            seedPairsPerMatchup: 1,
+            onProgress: (p) => phases.push(p.phase)
+        });
+
+        expect(res.aborted).toBe(false);
+        expect(res.matches.length).toBe(2);
+        expect(res.standings.length).toBe(2);
+        expect(phases).toContain('match_complete');
+        expect(phases[phases.length - 1]).toBe('done');
     });
 });

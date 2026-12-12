@@ -3,8 +3,15 @@ import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import GUI from 'lil-gui';
 import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
 import { AudioController } from './audio/AudioController.js';
+import './game/registerInstalledBots.js';
 import { GameLogger } from './game/GameLogger.js';
-import { chooseAIMove } from './game/AIEngine.js';
+import {
+    chooseStrategyMove,
+    getSelectableAIStrategies,
+    getStrategy,
+    getStrategyDisplayName,
+    getStrategyShortName
+} from './game/StrategyRegistry.js';
 import {
     formatTileCoord,
     formatVertexCoord,
@@ -22,6 +29,7 @@ import {
 import { OrteliusMapView } from './ui/OrteliusMapView.js';
 import { LogDrawer } from './ui/LogDrawer.js';
 import { AIMoveTrail3D } from './ui/AIMoveTrail3D.js';
+import { TournamentModal } from './ui/TournamentModal.js';
 
 console.log("Land Game Starting...");
 
@@ -891,7 +899,7 @@ async function handleAITurn(player) {
         if (gameState.currentPlayerIndex !== player.id) return; // Turn might have ended forcefully
 
         const movesRemaining = gameState.maxMovesPerTurn - gameState.movesInTurn;
-        const targetIndex = chooseAIMove({
+        const targetIndex = chooseStrategyMove(player.difficulty, {
             connectivity,
             vertexOwners,
             faceOwners,
@@ -2333,18 +2341,22 @@ function updateColorPickers() {
         name.style.pointerEvents = 'none';
         tile.appendChild(name);
 
-        // AI Label
+        // AI / Model Label & Tooltip
         if (config.type === 'ai') {
+            const strat = getStrategy(config.difficulty);
+            tile.title = `P${i + 1}: ${strat ? strat.name : config.difficulty}`;
             const aiLabel = document.createElement('span');
-            aiLabel.innerText = 'AI';
+            aiLabel.innerText = strat && strat.kind === 'model' ? getStrategyShortName(strat.id) : 'AI';
             aiLabel.style.fontFamily = "'Press Start 2P', cursive";
             aiLabel.style.fontSize = '6px';
-            aiLabel.style.color = '#ffcc00';
+            aiLabel.style.color = strat && strat.kind === 'model' ? '#88ff88' : '#ffcc00';
             aiLabel.style.textShadow = '1px 1px 0 #000';
             aiLabel.style.position = 'absolute';
             aiLabel.style.bottom = '2px';
             aiLabel.style.pointerEvents = 'none';
             tile.appendChild(aiLabel);
+        } else {
+            tile.title = `P${i + 1}: Human`;
         }
 
         tile.onclick = () => openPlayerSettings(i);
@@ -2432,7 +2444,9 @@ function openPlayerSettings(playerIndex) {
     content.style.padding = '20px';
     content.style.borderRadius = '10px';
     content.style.border = '2px solid white';
-    content.style.width = '300px';
+    content.style.width = 'min(360px, 92vw)';
+    content.style.maxHeight = '90vh';
+    content.style.overflowY = 'auto';
     content.style.textAlign = 'center';
     content.style.fontFamily = "'Press Start 2P', cursive";
     content.style.color = 'white';
@@ -2480,21 +2494,31 @@ function openPlayerSettings(playerIndex) {
     typeGrid.style.gap = '10px';
     typeGrid.style.marginBottom = '20px';
 
+    const builtinLabels = {
+        easy: 'AI - EASY',
+        medium: 'AI - MED',
+        hard: 'AI - HARD'
+    };
+    const aiStrategies = getSelectableAIStrategies();
     const typeOptions = [
-        { label: 'HUMAN', type: 'human', difficulty: null },
-        { label: 'AI - EASY', type: 'ai', difficulty: 'easy' },
-        { label: 'AI - MED', type: 'ai', difficulty: 'medium' },
-        { label: 'AI - HARD', type: 'ai', difficulty: 'hard' }
+        { label: 'HUMAN', type: 'human', difficulty: null, kind: 'human' },
+        ...aiStrategies.map(s => ({
+            label: s.kind === 'builtin' ? (builtinLabels[s.id] || s.name) : s.name,
+            type: 'ai',
+            difficulty: s.id,
+            kind: s.kind
+        }))
     ];
 
     typeOptions.forEach(opt => {
         const btn = document.createElement('button');
         btn.innerText = opt.label;
         btn.style.fontFamily = "'Press Start 2P', cursive";
-        btn.style.fontSize = '10px';
-        btn.style.padding = '10px';
+        btn.style.fontSize = opt.kind === 'model' ? '8px' : '10px';
+        btn.style.lineHeight = '1.35';
+        btn.style.padding = '10px 6px';
         btn.style.cursor = 'pointer';
-        btn.style.border = '2px solid white';
+        btn.style.border = opt.kind === 'model' ? '2px solid #88ff88' : '2px solid white';
         btn.style.backgroundColor = '#444';
         btn.style.color = '#fff';
 
@@ -2544,9 +2568,18 @@ function openPlayerSettings(playerIndex) {
 initPlayerConfigs(); // Init default configs
 updateColorPickers(); // Init UI
 
+const tournamentModal = new TournamentModal();
+
 document.getElementById('rules-btn').addEventListener('click', () => {
     window.location.href = 'rules/';
 });
+
+const tournamentBtn = document.getElementById('tournament-btn');
+if (tournamentBtn) {
+    tournamentBtn.addEventListener('click', () => {
+        tournamentModal.open();
+    });
+}
 
 document.getElementById('menu-btn').addEventListener('click', () => {
     window.location.reload();
@@ -2554,19 +2587,31 @@ document.getElementById('menu-btn').addEventListener('click', () => {
 
 startBtn.addEventListener('click', startGame);
 
+function resolvePlayerName(config, index, allConfigs) {
+    if (config.type === 'ai') {
+        const strat = getStrategy(config.difficulty);
+        if (strat && strat.kind === 'model') {
+            const dupCount = allConfigs.filter(c => c.type === 'ai' && c.difficulty === config.difficulty).length;
+            return dupCount > 1 ? `P${index + 1} (${strat.name})` : strat.name;
+        }
+    }
+    return `Player ${index + 1}`;
+}
+
 function startGame() {
     const mapSize = document.getElementById('map-size').value;
     const movesPerTurn = parseInt(document.getElementById('moves-per-turn').value);
     const musicUrl = document.getElementById('music-select').value;
 
     const playerCount = numPlayers; // Use numPlayers directly
+    const activeConfigs = playerConfigs.slice(0, playerCount);
     const players = [];
 
     for (let i = 0; i < playerCount; i++) {
-        const config = playerConfigs[i];
+        const config = activeConfigs[i];
         players.push({
             id: i,
-            name: `Player ${i + 1}`,
+            name: resolvePlayerName(config, i, activeConfigs),
             color: new THREE.Color(config.color),
             lastPuckIndex: null,
             type: config.type,
@@ -2777,6 +2822,12 @@ window.__landGame = {
     },
     flushLogs() {
         return gameLogger.flush();
+    },
+    openTournament() {
+        tournamentModal.open();
+    },
+    getStrategies() {
+        return getSelectableAIStrategies().map(s => ({ id: s.id, name: s.name, kind: s.kind }));
     }
 };
 
@@ -2788,8 +2839,11 @@ window.__landGame = {
         const [rawType, rawDiff] = String(spec || 'ai:medium').split(':');
         const type = rawType === 'human' ? 'human' : 'ai';
         const difficulty = rawDiff || 'medium';
+        const strat = type === 'ai' ? getStrategy(difficulty) : null;
         return {
-            name: type === 'ai' ? `P${idx + 1} (${difficulty})` : `Player ${idx + 1}`,
+            name: type === 'ai'
+                ? (strat && strat.kind === 'model' ? strat.name : `P${idx + 1} (${getStrategyDisplayName(difficulty)})`)
+                : `Player ${idx + 1}`,
             type,
             difficulty,
             color: colorPalette[idx % colorPalette.length]

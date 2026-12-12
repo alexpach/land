@@ -495,7 +495,7 @@ function findCriticalTakeover(graph, vertexOwners, faceOwners, playerId, movesRe
 /**
  * Fast typed-array move applicator for Monte Carlo rollouts.
  */
-function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited, queue) {
+function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited, queue, rng = Math.random) {
     vo[v] = playerId;
 
     // Fast exit: a new capture is only possible if v has >= 2 neighbors owned by playerId
@@ -543,13 +543,13 @@ function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited,
 
                     if (graph.faceIsPentagon[fIdx] && mb[fIdx]) {
                         mb[fIdx] = 0;
-                        const r = Math.random();
+                        const r = rng();
                         if (r < 0.36) {
                             // BONUS: +1, +2, or +3 moves
-                            bonusMoves += Math.floor(Math.random() * 3) + 1;
+                            bonusMoves += Math.floor(rng() * 3) + 1;
                         } else if (r < 0.52) {
                             // PENALTY: -1 or -2 moves
-                            bonusMoves -= (Math.random() < 0.6 ? 1 : 2);
+                            bonusMoves -= (rng() < 0.6 ? 1 : 2);
                         } else if (r < 0.68) {
                             // BOMB (16%): blast pentagon and adjacent claimed faces
                             const aff = new Set([fIdx]);
@@ -601,7 +601,7 @@ function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited,
                                 if (vo[vIdx] !== -1 && vo[vIdx] !== playerId) enemyVs.push(vIdx);
                             }
                             if (enemyVs.length > 0) {
-                                const tv = enemyVs[Math.floor(Math.random() * enemyVs.length)];
+                                const tv = enemyVs[Math.floor(rng() * enemyVs.length)];
                                 const victim = vo[tv];
                                 vo[tv] = -1;
                                 const adjF = graph.vertexToFaces[tv];
@@ -631,7 +631,7 @@ function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited,
  * otherwise plays loosely across open vertices.
  */
 function chooseEasyMove(graph, state) {
-    const { vertexOwners, faceOwners, playerId, movesRemaining } = state;
+    const { vertexOwners, faceOwners, playerId, movesRemaining, rng = Math.random } = state;
     const faces = analyzeFaces(graph, vertexOwners, faceOwners, playerId);
 
     const oneMoveCaptures = [];
@@ -640,11 +640,11 @@ function chooseEasyMove(graph, state) {
             oneMoveCaptures.push(fa.freeVerts[0]);
         }
     }
-    if (oneMoveCaptures.length > 0 && Math.random() < 0.45) {
-        return oneMoveCaptures[Math.floor(Math.random() * oneMoveCaptures.length)];
+    if (oneMoveCaptures.length > 0 && rng() < 0.45) {
+        return oneMoveCaptures[Math.floor(rng() * oneMoveCaptures.length)];
     }
 
-    if (Math.random() < 0.35) {
+    if (rng() < 0.35) {
         const started = [];
         for (const fa of faces) {
             if (fa.myCount > 0 && fa.freeVerts.length > 0) {
@@ -652,7 +652,7 @@ function chooseEasyMove(graph, state) {
             }
         }
         if (started.length > 0) {
-            return started[Math.floor(Math.random() * started.length)];
+            return started[Math.floor(rng() * started.length)];
         }
     }
 
@@ -661,11 +661,11 @@ function chooseEasyMove(graph, state) {
         if (!vertexOwners.has(v)) available.push(v);
     }
     if (available.length > 0) {
-        return available[Math.floor(Math.random() * available.length)];
+        return available[Math.floor(rng() * available.length)];
     }
 
     // Easy AI rarely spots full-board takeover chains
-    if (Math.random() < 0.4) {
+    if (rng() < 0.4) {
         return findCriticalTakeover(graph, vertexOwners, faceOwners, playerId, movesRemaining, false);
     }
     return -1;
@@ -771,7 +771,7 @@ function chooseMediumMove(graph, state) {
         s += dMine * 20 + dOpp * 18;
         if (dMine >= 2) s += 26;
         if (dOpp >= 2) s += 24;
-        s += Math.random() * 2;
+        s += (state.rng || Math.random)() * 2;
 
         if (s > bestS) {
             bestS = s;
@@ -1047,7 +1047,7 @@ function chooseHardMove(graph, state) {
                     const o = vertexOwners.get(n);
                     if (o !== undefined && o !== playerId) adjOpp++;
                 }
-                const s = p + adjMine * 25 - adjOpp * 14 + Math.random() * 1.0;
+                const s = p + adjMine * 25 - adjOpp * 14 + (state.rng || Math.random)() * 1.0;
                 if (s > openBest) {
                     openBest = s;
                     openV = v;
@@ -1118,7 +1118,7 @@ function chooseHardMove(graph, state) {
             }
         }
 
-        prior += Math.random() * 2;
+        prior += (state.rng || Math.random)() * 2;
         return { v, prior };
     }).sort((a, b) => b.prior - a.prior);
 
@@ -1143,18 +1143,20 @@ function chooseHardMove(graph, state) {
     const visited = new Uint8Array(graph.faceCount);
     const queue = new Int32Array(graph.faceCount);
 
-    // High-precision adaptive rollout budget (~12-35ms per move on Small/Medium, capped at 75ms!)
+    // High-precision adaptive rollout budget (~12-35ms per move on Small/Medium, bounded work)
+    const rng = state.rng || Math.random;
     const rolloutsPerCand = graph.vertexCount <= 100 ? 36 : (graph.vertexCount <= 220 ? 18 : 8);
     const maxPlayoutSteps = Math.min(graph.vertexCount, 120);
     const defaultTurnMoves = Math.max(3, movesRemaining);
     const startTime = Date.now();
-    const timeBudgetMs = 75;
+    const timeBudgetMs = Math.max(20, Math.min(100, state.budgetMs || 75));
+    const useClockCutoff = !state.deterministic;
 
     const totals = new Float64Array(candidates.length);
     const counts = new Int32Array(candidates.length);
 
     for (let r = 0; r < rolloutsPerCand; r++) {
-        if (r >= 6 && (Date.now() - startTime) > timeBudgetMs) break;
+        if (useClockCutoff && r >= 6 && (Date.now() - startTime) > timeBudgetMs) break;
 
         for (let ci = 0; ci < candidates.length; ci++) {
             const cand = candidates[ci];
@@ -1163,7 +1165,7 @@ function chooseHardMove(graph, state) {
             const mb = baseM.slice();
             const sc = baseScores.slice();
 
-            const res0 = applyRolloutMove(graph, vo, fo, mb, sc, playerId, cand, winThreshold, visited, queue);
+            const res0 = applyRolloutMove(graph, vo, fo, mb, sc, playerId, cand, winThreshold, visited, queue, rng);
             if (res0.won) {
                 totals[ci] += 140;
                 counts[ci]++;
@@ -1175,7 +1177,7 @@ function chooseHardMove(graph, state) {
                 if (vo[v] === -1) rem.push(v);
             }
             for (let i = rem.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
+                const j = Math.floor(rng() * (i + 1));
                 const tmp = rem[i];
                 rem[i] = rem[j];
                 rem[j] = tmp;
@@ -1195,7 +1197,7 @@ function chooseHardMove(graph, state) {
                 if (idx >= rem.length) break;
 
                 const mv = rem[idx++];
-                const res = applyRolloutMove(graph, vo, fo, mb, sc, cur, mv, winThreshold, visited, queue);
+                const res = applyRolloutMove(graph, vo, fo, mb, sc, cur, mv, winThreshold, visited, queue, rng);
                 ml = Math.max(0, ml - 1 + res.bonus);
                 if (res.won) {
                     winner = cur;
@@ -1228,7 +1230,7 @@ function chooseHardMove(graph, state) {
                                     }
                                     if (prot) continue;
                                 }
-                                const res = applyRolloutMove(graph, vo, fo, mb, sc, p, otherV, winThreshold, visited, queue);
+                                const res = applyRolloutMove(graph, vo, fo, mb, sc, p, otherV, winThreshold, visited, queue, rng);
                                 if (res.won) {
                                     winner = p;
                                 }
@@ -1290,7 +1292,9 @@ export function chooseAIMove({
     difficulty = 'medium',
     movesRemaining = 1,
     players = [],
-    scores = []
+    scores = [],
+    rng = null,
+    budgetMs = 75
 }) {
     const graph = buildBoardGraph(connectivity);
     if (!graph) return -1;
@@ -1303,7 +1307,10 @@ export function chooseAIMove({
         movesRemaining: Math.max(1, movesRemaining),
         players,
         scores,
-        playerCount: players.length || scores.length || 2
+        playerCount: players.length || scores.length || 2,
+        rng: typeof rng === 'function' ? rng : Math.random,
+        deterministic: typeof rng === 'function',
+        budgetMs
     };
 
     if (difficulty === 'easy') {

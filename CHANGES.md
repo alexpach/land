@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.0] - 2026-12-12
+- **Pluggable AI Bot Roster & Bakeoff Entrants**: Added a dynamic `StrategyRegistry` with automatic Vite bot discovery (`src/game/bots/`), state isolation, and strict illegal-move enforcement, plus 8 selectable AI bakeoff entrants (`Astra 6.2 High`, `Fable 5.2 High`, `GPT-6 Luna High`, `Mythos 5.2 High`, `Neon 4 High`, `Sol 6.2 High`, `Sonnet 5.5 High`, and `Terra 6.1 High`).
+- **In-Browser AI Tournament Mode**: Added a **Tournament** button and modal on the start screen backed by a Web Worker (`TournamentEngine` + `tournamentWorker`) to run deterministic, seeded round-robin AI tournaments with live progress and standings right in the browser.
+- **CLI Tournament Runner & Bot Authoring Guide**: Refactored `npm run sim` (`scripts/run_ai_tournament.mjs`) to share the seeded `TournamentEngine` with the browser UI and added `HOWTO-BUILD-AI-PLAYER.md` documenting how to build and register custom AI strategies.
+
 ## [1.2.0] - 2026-12-12
 - **Stronger Hard AI & Tournament Runner**: Upgraded Hard AI with 2-move global hollow-ring detection, vulnerable-blocker ring-shatter defense, and mid-game steal-to-close multi-tile combos; added `npm run sim` headless AI tournament harness for benchmarking matchups.
 - **2D Ortelius Map Overhaul**: Added oblique up/down + left/right panning, smooth geodesic edge subdivision, and exact polar-cap rendering so tiles near the North and South Poles fit flush to the oval border with zero cropping gaps.

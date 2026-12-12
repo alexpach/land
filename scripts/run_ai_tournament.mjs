@@ -1,511 +1,322 @@
 /**
- * Headless AI Test-Game Runner & Log Recorder for The Game of Land.
- * Uses the exact GoldbergGeometry, GameEngine, AIEngine, and GameLogger modules
- * so every simulated match mirrors live browser gameplay (including multi-tile
- * enclosures, saveable Nukes, Torpedoes, Negative Moves, Bombs, and Deadlocks).
+ * Headless AI Test-Game Runner & Seeded Bakeoff CLI for The Game of Land.
+ * Delegates match simulation, seeded PRNG, round-robin scheduling, and result
+ * tallying to `src/game/TournamentEngine.js` and `src/game/StrategyRegistry.js`
+ * so Node CLI and browser tournaments execute identical rules.
  *
  * Usage:
- *   npm run sim                                      # Run 10-game default suite & save logs
- *   npm run sim -- --players=hard,medium --games=10  # Custom matchup
- *   npm run sim -- --players=easy,medium,hard --map=Medium --moves=3 --games=6
- *   npm run sim -- --no-save                         # Skip writing files to logs/
+ *   npm run sim                                             # Run 10-game default suite & save logs
+ *   npm run sim -- --players=hard,medium --games=10         # Custom matchup
+ *   npm run sim -- --preset=bakeoff --seed=2026 --seed-pairs=2 --no-save
+ *   npm run sim -- --round-robin --players=hard,sol-6-2-high,terra-6-1-high --seed=42
  */
 
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import { GoldbergGeometry } from '../src/geometry/GoldbergGeometry.js';
-import { buildBoardGraph, chooseAIMove } from '../src/game/AIEngine.js';
+import { fileURLToPath, pathToFileURL } from 'url';
 import {
-    formatTileCoord,
-    formatVertexCoord,
-    isPuckProtected,
-    computeEnclosedCaptures,
-    getPlayerValidMoves,
-    evaluateGameEnd,
-    rollMysteryBoxReward,
-    computeBlastArea,
-    pickRandomTorpedoTarget,
-    evaluateBestNukeTarget,
-    applyMovePenalty,
-    resolveTurnMaxMoves
-} from '../src/game/GameEngine.js';
-import { GameLogger } from '../src/game/GameLogger.js';
+    BAKEOFF_ENTRANTS,
+    DEFAULT_BOT_BUDGET_MS,
+    getDefaultTournamentEntrants,
+    getStrategyDisplayName,
+    isStrategyInstalled,
+    registerStrategyModule
+} from '../src/game/StrategyRegistry.js';
+import {
+    buildRoundRobinSchedule,
+    runSimulatedMatch,
+    summarizeTournamentResults
+} from '../src/game/TournamentEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGS_DIR = path.resolve(__dirname, '../logs');
+const BOTS_DIR = path.resolve(__dirname, '../src/game/bots');
 
-const MAP_DETAILS = {
-    Small: 1,
-    Medium: 2,
-    Large: 3,
-    'Extra-Large': 4,
-    XXL: 5
-};
-
-const COLORS = ['#ff3333', '#33ff33', '#3333ff', '#ffff33'];
-const boardCache = new Map();
-
-function getBoard(mapSize) {
-    if (!boardCache.has(mapSize)) {
-        const detail = MAP_DETAILS[mapSize] ?? 1;
-        const geom = new GoldbergGeometry(2, detail);
-        const connectivity = geom.userData.connectivity;
-        const graph = buildBoardGraph(connectivity);
-        boardCache.set(mapSize, { connectivity, graph });
+/**
+ * Dynamically load and register any installed entrant modules under `src/game/bots/`.
+ * Unfinished/missing files are skipped cleanly without error.
+ */
+export async function loadInstalledBotsInNode() {
+    const loaded = [];
+    for (const entrant of BAKEOFF_ENTRANTS) {
+        const filePath = path.join(BOTS_DIR, `${entrant.id}.js`);
+        if (!fs.existsSync(filePath)) continue;
+        try {
+            const mod = await import(pathToFileURL(filePath).href);
+            if (registerStrategyModule(entrant.id, mod)) {
+                loaded.push(entrant.id);
+            }
+        } catch (err) {
+            console.warn(`Warning: failed to load bot "${entrant.id}" from ${filePath}: ${err.message}`);
+        }
     }
-    return boardCache.get(mapSize);
+    return loaded;
 }
 
 /**
- * Run a single full AI match using exact production rules and return { record, metrics }.
+ * Run a single full AI match using exact production rules and optionally save
+ * its JSON log to `logs/`.
  */
 export function runTestGame({
     mapSize = 'Small',
     movesPerTurn = 3,
     difficulties = ['hard', 'medium'],
+    strategies = null,
+    seed = null,
+    budgetMs = DEFAULT_BOT_BUDGET_MS,
     label = '',
     saveLog = true
 } = {}) {
-    const { connectivity, graph } = getBoard(mapSize);
-    const vertexOwners = new Map();
-    const faceOwners = new Map();
-    const mysteryBoxData = new Map();
-    connectivity.faces.forEach((f, idx) => {
-        if (f.type === 'pentagon') mysteryBoxData.set(idx, idx);
-    });
+    const resolvedStrategies = Array.isArray(strategies) && strategies.length > 0
+        ? strategies
+        : difficulties;
 
-    const players = difficulties.map((diff, idx) => ({
-        id: idx,
-        name: `P${idx + 1} (${diff})`,
-        type: 'ai',
-        difficulty: diff,
-        color: COLORS[idx % COLORS.length],
-        nukes: 0
-    }));
-
-    const scores = new Array(players.length).fill(0);
-    let consecutiveNoMoveTurns = 0;
-
-    // Suppress console.log spam from GameLogger during batch sims
-    const origLog = console.log;
-    console.log = () => {};
-
-    const logger = new GameLogger();
-    const config = {
+    const { record, metrics } = runSimulatedMatch({
         mapSize,
-        totalFaces: graph.faceCount,
-        totalVertices: graph.vertexCount,
-        maxMoves: movesPerTurn,
-        source: 'ai-tournament',
-        label
-    };
-    logger.reset(config, players);
-    logger.log(null, 'GAME_START', null, config);
-
-    let currentIdx = 0;
-    let firstCaptureTurn = null;
-    let maxMultiCapture = 0;
-    let endReason = 'turn_cap';
-    let finalWinner = -1;
-    let finalTies = [];
-    const moveTimesByDiff = {};
-    const nukesSavedByPlayer = new Array(players.length).fill(0);
-    const nukesFiredByPlayer = new Array(players.length).fill(0);
-    const multiCapByPlayer = new Array(players.length).fill(0);
-
-    const recordMoveTime = (diff, ms) => {
-        if (!moveTimesByDiff[diff]) moveTimesByDiff[diff] = { totalMs: 0, count: 0 };
-        moveTimesByDiff[diff].totalMs += ms;
-        moveTimesByDiff[diff].count++;
-    };
-
-    const detonate = (targetFaceIdx, actor, actionType) => {
-        const blast = computeBlastArea(connectivity, targetFaceIdx, vertexOwners, faceOwners);
-        for (const vIdx of blast.removedVertices) {
-            vertexOwners.delete(vIdx);
-        }
-        for (const { faceIdx, prevOwner } of blast.unclaimedFaces) {
-            faceOwners.delete(faceIdx);
-            if (scores[prevOwner] > 0) scores[prevOwner]--;
-        }
-        logger.log(actor, actionType, targetFaceIdx, {
-            coord: formatTileCoord(connectivity, targetFaceIdx),
-            destroyedTiles: blast.unclaimedFaces.length,
-            destroyedPucks: blast.removedVertices.length
-        });
-    };
-
-    const maxTurns = Math.max(120, graph.vertexCount * 2);
-    let isGameOver = false;
-
-    for (let turn = 1; turn <= maxTurns && !isGameOver; turn++) {
-        const player = players[currentIdx];
-        if (turn > 1) {
-            logger.incrementTurn();
-            logger.log(player, 'TURN_START');
-        }
-
-        const valid = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, player.id);
-        if (!valid.hasAnyMove) {
-            consecutiveNoMoveTurns++;
-            logger.log(player, 'NO_MOVES', null, { message: 'No valid moves available' });
-            const endCheck = evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, players.length, consecutiveNoMoveTurns);
-            if (endCheck.isGameOver) {
-                isGameOver = true;
-                finalWinner = endCheck.winnerId;
-                finalTies = endCheck.tiePlayers;
-                endReason = endCheck.reason;
-                break;
-            }
-            currentIdx = (currentIdx + 1) % players.length;
-            continue;
-        }
-
-        // Fire a saved Nuke if a worthwhile enemy target exists (matches main.js)
-        if (player.nukes > 0) {
-            const evalNuke = evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, player.id);
-            if (evalNuke.worthFiring && evalNuke.faceIdx !== -1) {
-                player.nukes--;
-                nukesFiredByPlayer[player.id]++;
-                detonate(evalNuke.faceIdx, player, 'NUKE_STRIKE');
-            }
-        }
-
-        let movesInTurn = 0;
-        const turnBudget = resolveTurnMaxMoves(movesPerTurn, player.nextTurnPenalty || 0);
-        let maxMovesInTurn = turnBudget.maxMoves;
-        player.nextTurnPenalty = turnBudget.remainingPenalty;
-        let safety = 0;
-
-        while (movesInTurn < maxMovesInTurn && !isGameOver && safety++ < 25) {
-            const t0 = performance.now();
-            const v = chooseAIMove({
-                connectivity,
-                vertexOwners,
-                faceOwners,
-                mysteryBoxData,
-                playerId: player.id,
-                difficulty: player.difficulty,
-                movesRemaining: maxMovesInTurn - movesInTurn,
-                players,
-                scores
-            });
-            recordMoveTime(player.difficulty, performance.now() - t0);
-
-            if (v === -1) {
-                consecutiveNoMoveTurns++;
-                logger.log(player, 'NO_MOVES', null, { message: 'No valid moves available' });
-                const endCheck = evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, players.length, consecutiveNoMoveTurns);
-                if (endCheck.isGameOver) {
-                    isGameOver = true;
-                    finalWinner = endCheck.winnerId;
-                    finalTies = endCheck.tiePlayers;
-                    endReason = endCheck.reason;
-                }
-                break;
-            }
-
-            if (vertexOwners.has(v)) {
-                const ownerId = vertexOwners.get(v);
-                if (ownerId !== player.id && !isPuckProtected(connectivity, v, ownerId, faceOwners)) {
-                    vertexOwners.delete(v);
-                    consecutiveNoMoveTurns = 0;
-                    movesInTurn++;
-                    logger.log(player, 'TAKEOVER', v, { victimId: ownerId });
-                } else {
-                    break;
-                }
-            } else {
-                vertexOwners.set(v, player.id);
-                consecutiveNoMoveTurns = 0;
-                movesInTurn++;
-                logger.log(player, 'PLACE', v);
-
-                const sim = computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, player.id);
-                const winThreshold = Math.floor(graph.faceCount / players.length) + 1;
-                const components = sim.capturedComponents && sim.capturedComponents.length > 0
-                    ? sim.capturedComponents
-                    : (sim.capturedFaces.length > 0 ? [sim.capturedFaces] : []);
-                let actualCaptured = 0;
-
-                for (const compFaces of components) {
-                    if (isGameOver) break;
-                    for (const faceIdx of compFaces) {
-                        if (isGameOver) break;
-                        const prevOwner = faceOwners.get(faceIdx);
-                        if (prevOwner !== player.id) {
-                            if (prevOwner !== undefined) scores[prevOwner]--;
-                            scores[player.id]++;
-                            actualCaptured++;
-                            faceOwners.set(faceIdx, player.id);
-
-                            const face = connectivity.faces[faceIdx];
-                            for (const fv of face.indices) {
-                                vertexOwners.set(fv, player.id);
-                            }
-
-                            logger.log(player, 'CAPTURE_LAND', null, {
-                                tileId: faceIdx,
-                                coord: formatTileCoord(connectivity, faceIdx),
-                                vertexCount: face.indices.length,
-                                type: face.type
-                            });
-
-                            // Mystery Box trigger
-                            if (face.type === 'pentagon' && mysteryBoxData.has(faceIdx) && mysteryBoxData.get(faceIdx) !== false) {
-                                mysteryBoxData.set(faceIdx, false);
-                                let hasOppPucks = false;
-                                for (const owner of vertexOwners.values()) {
-                                    if (owner !== player.id) { hasOppPucks = true; break; }
-                                }
-                                const reward = rollMysteryBoxReward({ hasOpponentPucks: hasOppPucks });
-
-                                if (reward.type === 'BOMB') {
-                                    detonate(faceIdx, player, 'BOMB_TRIGGERED');
-                                } else if (reward.type === 'BONUS') {
-                                    maxMovesInTurn += reward.moveDelta;
-                                    logger.log(player, 'MYSTERY_BOX', faceIdx, { result: 'BONUS', message: reward.message });
-                                } else if (reward.type === 'PENALTY') {
-                                    const pen = applyMovePenalty(movesInTurn, maxMovesInTurn, Math.abs(reward.moveDelta || 1));
-                                    maxMovesInTurn = pen.newMaxMoves;
-                                    if (pen.carryover > 0) player.nextTurnPenalty = (player.nextTurnPenalty || 0) + pen.carryover;
-                                    logger.log(player, 'MYSTERY_BOX', faceIdx, {
-                                        result: 'PENALTY',
-                                        message: pen.carryover > 0 ? `-${pen.carryover} MOVE NEXT TURN!` : reward.message,
-                                        appliedNow: pen.appliedNow,
-                                        carryover: pen.carryover
-                                    });
-                                } else if (reward.type === 'NUKE') {
-                                    player.nukes++;
-                                    nukesSavedByPlayer[player.id]++;
-                                    logger.log(player, 'MYSTERY_BOX', faceIdx, { result: 'NUKE', message: `Saved NUKE (total: ${player.nukes})` });
-                                } else if (reward.type === 'TORPEDO') {
-                                    logger.log(player, 'MYSTERY_BOX', faceIdx, { result: 'TORPEDO', message: reward.message });
-                                    const strike = pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, player.id);
-                                    if (strike) {
-                                        vertexOwners.delete(strike.vertexIdx);
-                                        for (const { faceIdx: uf, prevOwner: po } of strike.unclaimedFaces) {
-                                            faceOwners.delete(uf);
-                                            if (scores[po] > 0) scores[po]--;
-                                        }
-                                        logger.log(player, 'TORPEDO_STRIKE', strike.vertexIdx, {
-                                            victimId: strike.victimId,
-                                            coord: formatVertexCoord(connectivity, strike.vertexIdx),
-                                            unclaimedTiles: strike.unclaimedFaces.length
-                                        });
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (scores[player.id] >= winThreshold) break;
-                }
-
-                if (actualCaptured > 0) {
-                    if (firstCaptureTurn === null) firstCaptureTurn = turn;
-                    if (actualCaptured > maxMultiCapture) maxMultiCapture = actualCaptured;
-                    if (actualCaptured >= 2) multiCapByPlayer[player.id]++;
-                }
-
-                const endCheck = evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, players.length, consecutiveNoMoveTurns);
-                if (endCheck.isGameOver) {
-                    isGameOver = true;
-                    finalWinner = endCheck.winnerId;
-                    finalTies = endCheck.tiePlayers;
-                    endReason = endCheck.reason;
-                }
-            }
-        }
-
-        currentIdx = (currentIdx + 1) % players.length;
-    }
-
-    if (!isGameOver) {
-        let maxS = -1;
-        let ws = [];
-        scores.forEach((s, i) => {
-            if (s > maxS) { maxS = s; ws = [i]; }
-            else if (s === maxS) ws.push(i);
-        });
-        if (ws.length === 1) finalWinner = ws[0];
-        else finalTies = ws;
-    }
-
-    logger.log(null, 'GAME_OVER', null, {
-        winner: finalWinner,
-        ties: finalTies,
-        scores: [...scores],
-        reason: endReason
+        movesPerTurn,
+        strategies: resolvedStrategies,
+        seed,
+        budgetMs,
+        label,
+        collectLog: true
     });
-
-    console.log = origLog;
-
-    const record = {
-        gameId: logger.gameId,
-        startedAt: logger.startedAt,
-        updatedAt: new Date().toISOString(),
-        status: 'completed',
-        config,
-        players: logger.players,
-        summary: {
-            ...logger.summary,
-            reason: endReason,
-            firstCaptureTurn,
-            maxMultiCapture,
-            nukesSavedByPlayer,
-            nukesFiredByPlayer,
-            multiCapByPlayer
-        },
-        events: [...logger.getHistory()].reverse().map(ev => ({
-            ...ev,
-            timestamp: ev.timestamp instanceof Date ? ev.timestamp.toISOString() : ev.timestamp
-        }))
-    };
 
     let savedPath = null;
-    if (saveLog) {
+    if (saveLog && record) {
         if (!fs.existsSync(LOGS_DIR)) fs.mkdirSync(LOGS_DIR, { recursive: true });
         const safeLabel = label ? `_${label.replace(/[^a-zA-Z0-9_-]/g, '')}` : '';
         savedPath = path.join(LOGS_DIR, `${record.gameId}${safeLabel}.json`);
         fs.writeFileSync(savedPath, JSON.stringify(record, null, 2));
     }
 
-    return {
-        record,
-        savedPath,
-        metrics: {
-            winner: finalWinner,
-            ties: finalTies,
-            scores: [...scores],
-            turns: logger.turnNumber,
-            firstCaptureTurn,
-            maxMultiCapture,
-            endReason,
-            moveTimesByDiff,
-            nukesSavedByPlayer,
-            nukesFiredByPlayer,
-            multiCapByPlayer
-        }
-    };
+    return { record, savedPath, metrics };
 }
 
 function parseArgs(argv) {
-    const opts = { preset: 'suite', players: null, map: 'Small', moves: 3, games: 10, save: true, tag: '' };
+    const opts = {
+        preset: 'suite',
+        roundRobin: false,
+        players: null,
+        map: 'Small',
+        moves: 3,
+        games: 10,
+        seed: null,
+        seedPairs: 2,
+        budgetMs: DEFAULT_BOT_BUDGET_MS,
+        includeHard: true,
+        save: true,
+        tag: ''
+    };
     for (const arg of argv) {
         if (arg === '--no-save') opts.save = false;
+        else if (arg === '--round-robin') opts.roundRobin = true;
+        else if (arg === '--no-hard') opts.includeHard = false;
+        else if (arg === '--include-hard') opts.includeHard = true;
         else if (arg.startsWith('--preset=')) opts.preset = arg.split('=')[1];
         else if (arg.startsWith('--players=')) {
-            opts.players = arg.split('=')[1].split(',').map(s => s.trim().toLowerCase());
-            opts.preset = 'custom';
+            opts.players = arg.split('=')[1].split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+            if (opts.preset === 'suite') opts.preset = 'custom';
         } else if (arg.startsWith('--map=')) opts.map = arg.split('=')[1];
         else if (arg.startsWith('--moves=')) opts.moves = parseInt(arg.split('=')[1], 10) || 3;
         else if (arg.startsWith('--games=')) opts.games = parseInt(arg.split('=')[1], 10) || 10;
+        else if (arg.startsWith('--seed=')) opts.seed = arg.split('=')[1];
+        else if (arg.startsWith('--seed-pairs=')) opts.seedPairs = Math.max(1, parseInt(arg.split('=')[1], 10) || 2);
+        else if (arg.startsWith('--budget-ms=')) opts.budgetMs = Math.max(10, parseInt(arg.split('=')[1], 10) || DEFAULT_BOT_BUDGET_MS);
         else if (arg.startsWith('--tag=')) opts.tag = arg.split('=')[1];
     }
+    if (opts.preset === 'bakeoff') opts.roundRobin = true;
     return opts;
 }
 
 function buildDefault10GameSuite() {
     return [
-        { label: '01_easy_vs_med', mapSize: 'Small', movesPerTurn: 3, difficulties: ['easy', 'medium'] },
-        { label: '02_med_vs_easy', mapSize: 'Small', movesPerTurn: 3, difficulties: ['medium', 'easy'] },
-        { label: '03_easy_vs_hard', mapSize: 'Small', movesPerTurn: 3, difficulties: ['easy', 'hard'] },
-        { label: '04_hard_vs_easy', mapSize: 'Small', movesPerTurn: 3, difficulties: ['hard', 'easy'] },
-        { label: '05_med_vs_hard', mapSize: 'Small', movesPerTurn: 3, difficulties: ['medium', 'hard'] },
-        { label: '06_hard_vs_med', mapSize: 'Small', movesPerTurn: 3, difficulties: ['hard', 'medium'] },
-        { label: '07_3p_E_M_H', mapSize: 'Small', movesPerTurn: 3, difficulties: ['easy', 'medium', 'hard'] },
-        { label: '08_3p_H_M_E', mapSize: 'Small', movesPerTurn: 3, difficulties: ['hard', 'medium', 'easy'] },
-        { label: '09_hard_vs_hard_S', mapSize: 'Small', movesPerTurn: 3, difficulties: ['hard', 'hard'] },
-        { label: '10_hard_vs_hard_M', mapSize: 'Medium', movesPerTurn: 3, difficulties: ['hard', 'hard'] }
+        { label: '01_easy_vs_med', mapSize: 'Small', movesPerTurn: 3, strategies: ['easy', 'medium'] },
+        { label: '02_med_vs_easy', mapSize: 'Small', movesPerTurn: 3, strategies: ['medium', 'easy'] },
+        { label: '03_easy_vs_hard', mapSize: 'Small', movesPerTurn: 3, strategies: ['easy', 'hard'] },
+        { label: '04_hard_vs_easy', mapSize: 'Small', movesPerTurn: 3, strategies: ['hard', 'easy'] },
+        { label: '05_med_vs_hard', mapSize: 'Small', movesPerTurn: 3, strategies: ['medium', 'hard'] },
+        { label: '06_hard_vs_med', mapSize: 'Small', movesPerTurn: 3, strategies: ['hard', 'medium'] },
+        { label: '07_3p_E_M_H', mapSize: 'Small', movesPerTurn: 3, strategies: ['easy', 'medium', 'hard'] },
+        { label: '08_3p_H_M_E', mapSize: 'Small', movesPerTurn: 3, strategies: ['hard', 'medium', 'easy'] },
+        { label: '09_hard_vs_hard_S', mapSize: 'Small', movesPerTurn: 3, strategies: ['hard', 'hard'] },
+        { label: '10_hard_vs_hard_M', mapSize: 'Medium', movesPerTurn: 3, strategies: ['hard', 'hard'] }
     ];
 }
 
-// CLI execution
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-    const opts = parseArgs(process.argv.slice(2));
-    const schedule = opts.preset === 'suite'
-        ? buildDefault10GameSuite()
-        : Array.from({ length: opts.games }, (_, i) => {
-            // Rotate turn order across games so first-player advantage balances out
-            const rot = i % opts.players.length;
-            const rotated = [...opts.players.slice(rot), ...opts.players.slice(0, rot)];
-            return {
-                label: `${opts.tag || 'custom'}_${String(i + 1).padStart(2, '0')}`,
-                mapSize: opts.map,
-                movesPerTurn: opts.moves,
-                difficulties: rotated
-            };
-        });
+function runRoundRobinCli(opts) {
+    const rawEntrants = opts.players && opts.players.length > 0
+        ? opts.players
+        : getDefaultTournamentEntrants({ includeHardBaseline: opts.includeHard });
 
-    const overallByDiff = {};
-    const ensureDiff = (d) => {
-        if (!overallByDiff[d]) {
-            overallByDiff[d] = { games: 0, wins: 0, ties: 0, scoreSum: 0, captures: 0, takeovers: 0, nukesSaved: 0, nukesFired: 0, torpedoes: 0, bombs: 0, multiCaps: 0, moveMs: 0, moveCount: 0 };
+    const entrants = rawEntrants.filter(id => {
+        if (!isStrategyInstalled(id)) {
+            console.warn(`Skipping uninstalled strategy: ${id}`);
+            return false;
         }
-        return overallByDiff[d];
-    };
+        return true;
+    });
 
-    console.log(`\nRunning ${schedule.length} test game(s) [saveLogs=${opts.save}]...\n`);
+    if (entrants.length < 2) {
+        console.error('Round-robin tournament requires at least 2 installed entrants.');
+        process.exitCode = 1;
+        return;
+    }
 
+    const baseSeed = opts.seed ?? '2026';
+    const schedule = buildRoundRobinSchedule({
+        entrants,
+        baseSeed,
+        seedPairsPerMatchup: opts.seedPairs,
+        mapSize: opts.map,
+        movesPerTurn: opts.moves,
+        budgetMs: opts.budgetMs
+    });
+
+    console.log(
+        `\nRunning seeded round-robin (${entrants.length} entrants, ${schedule.length} games, ` +
+        `map=${opts.map}, moves=${opts.moves}, baseSeed=${baseSeed}, seedPairs=${opts.seedPairs}, saveLogs=${opts.save})...\n`
+    );
+
+    const completed = [];
     for (let i = 0; i < schedule.length; i++) {
         const spec = schedule[i];
-        const { record, savedPath, metrics } = runTestGame({ ...spec, saveLog: opts.save });
-        const winnerStr = metrics.winner !== -1
-            ? `${record.players[metrics.winner].name}`
-            : `TIE(${metrics.ties.map(id => record.players[id].name).join(' & ')})`;
+        const { record, savedPath, metrics } = runTestGame({
+            mapSize: spec.mapSize,
+            movesPerTurn: spec.movesPerTurn,
+            strategies: spec.strategies,
+            seed: spec.seed,
+            budgetMs: spec.budgetMs,
+            label: `${opts.tag || 'bakeoff'}_${spec.label}`,
+            saveLog: opts.save
+        });
+        completed.push({ spec, metrics, record });
 
-        const pSummary = record.players.map((p, idx) => `${p.difficulty}:${metrics.scores[idx]}`).join(' | ');
-        const nukesInfo = `nukes=${metrics.nukesFiredByPlayer.reduce((a, b) => a + b, 0)}/${metrics.nukesSavedByPlayer.reduce((a, b) => a + b, 0)}`;
-        const stVals = Object.values(record.summary.statsByPlayer);
-        const torpTotal = stVals.reduce((a, s) => a + (s.torpedoes || 0), 0);
-        const bombTotal = stVals.reduce((a, s) => a + (s.bombs || 0), 0);
-        const tkTotal = stVals.reduce((a, s) => a + (s.takeovers || 0), 0);
-
+        const s0 = getStrategyDisplayName(spec.strategies[0]);
+        const s1 = getStrategyDisplayName(spec.strategies[1]);
+        const outcome = metrics.winner === -1 ? 'DRAW' : `${getStrategyDisplayName(spec.strategies[metrics.winner])} wins`;
+        const capTag = metrics.isTurnCapped ? ' [TURN_CAP]' : '';
+        const mt0 = metrics.moveTimesByPlayer[0];
+        const mt1 = metrics.moveTimesByPlayer[1];
+        const ms0 = mt0.count ? (mt0.totalMs / mt0.count).toFixed(1) : '0.0';
+        const ms1 = mt1.count ? (mt1.totalMs / mt1.count).toFixed(1) : '0.0';
         console.log(
-            `#${String(i + 1).padStart(2, '0')} [${spec.mapSize.padEnd(6)}] ${spec.difficulties.join(' vs ').padEnd(20)} ` +
-            `=> ${pSummary.padEnd(28)} | Win: ${winnerStr.padEnd(15)} | T=${String(metrics.turns).padStart(2)} ` +
-            `1stCap=T${metrics.firstCaptureTurn ?? '-'} maxMulti=${metrics.maxMultiCapture} tk=${tkTotal} ${nukesInfo} torp=${torpTotal} bomb=${bombTotal} (${metrics.endReason})`
+            `#${String(i + 1).padStart(2, '0')} [seed=${spec.seed} ${spec.seatOrder === 'swapped' ? 'B/A' : 'A/B'}] ` +
+            `${s0} vs ${s1} => ${metrics.scores[0]}-${metrics.scores[1]} | ${outcome} | ` +
+            `T=${metrics.turns} (${metrics.endReason})${capTag} | avgMs=${ms0}/${ms1}`
         );
         if (savedPath) {
             console.log(`    log: ${path.relative(process.cwd(), savedPath)}`);
         }
-
-        // Accumulate per-difficulty stats
-        record.players.forEach((p, idx) => {
-            const agg = ensureDiff(p.difficulty);
-            const st = record.summary.statsByPlayer[idx] || {};
-            agg.games++;
-            agg.scoreSum += metrics.scores[idx];
-            agg.captures += st.captures || 0;
-            agg.takeovers += st.takeovers || 0;
-            agg.bombs += st.bombs || 0;
-            agg.torpedoes += st.torpedoes || 0;
-            agg.nukesSaved += metrics.nukesSavedByPlayer[idx] || 0;
-            agg.nukesFired += metrics.nukesFiredByPlayer[idx] || 0;
-            agg.multiCaps += metrics.multiCapByPlayer[idx] || 0;
-            if (metrics.winner === idx) agg.wins++;
-            else if (metrics.winner === -1 && metrics.ties.includes(idx)) agg.ties++;
-        });
-        for (const [d, mt] of Object.entries(metrics.moveTimesByDiff)) {
-            const agg = ensureDiff(d);
-            agg.moveMs += mt.totalMs;
-            agg.moveCount += mt.count;
-        }
     }
 
-    console.log('\n=== AGGREGATE PERFORMANCE BY AI LEVEL ===');
-    for (const d of ['easy', 'medium', 'hard']) {
-        const agg = overallByDiff[d];
-        if (!agg) continue;
-        const winPct = ((agg.wins / agg.games) * 100).toFixed(0);
-        const avgScore = (agg.scoreSum / agg.games).toFixed(1);
-        const avgMs = agg.moveCount ? (agg.moveMs / agg.moveCount).toFixed(2) : '0';
+    const summary = summarizeTournamentResults(entrants, completed);
+    console.log('\n=== TOURNAMENT RANKINGS ===');
+    summary.standings.forEach((row, idx) => {
         console.log(
-            `  ${d.toUpperCase().padEnd(6)} | entries=${agg.games} | W=${agg.wins} (${winPct}%) T=${agg.ties} | ` +
-            `avgScore=${avgScore} | caps=${agg.captures} multiCaps=${agg.multiCaps} tk=${agg.takeovers} ` +
-            `nukes=${agg.nukesFired}/${agg.nukesSaved} torp=${agg.torpedoes} bomb=${agg.bombs} | avgMove=${avgMs}ms`
+            `  #${idx + 1} ${row.name.padEnd(18)} | W-D-L=${row.wins}-${row.draws}-${row.losses} ` +
+            `| pts=${row.points.toFixed(1)} (${(row.winRate * 100).toFixed(1)}%) ` +
+            `| meanLand=${row.meanTerritory.toFixed(2)} | meanMove=${row.meanMoveMs.toFixed(2)}ms ` +
+            `| turnCap=${row.turnCappedGames}${row.illegalMoves > 0 ? ` | illegal=${row.illegalMoves}` : ''}`
         );
+    });
+    console.log(
+        `\nTotal games: ${summary.totals.completedGames} | Draws: ${summary.totals.draws} | Turn-capped: ${summary.totals.turnCappedGames}\n`
+    );
+}
+
+// CLI execution
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+    await loadInstalledBotsInNode();
+    const opts = parseArgs(process.argv.slice(2));
+
+    if (opts.roundRobin) {
+        runRoundRobinCli(opts);
+    } else {
+        const schedule = opts.preset === 'suite'
+            ? buildDefault10GameSuite()
+            : Array.from({ length: opts.games }, (_, i) => {
+                const rot = i % opts.players.length;
+                const rotated = [...opts.players.slice(rot), ...opts.players.slice(0, rot)];
+                return {
+                    label: `${opts.tag || 'custom'}_${String(i + 1).padStart(2, '0')}`,
+                    mapSize: opts.map,
+                    movesPerTurn: opts.moves,
+                    strategies: rotated,
+                    seed: opts.seed !== null ? `${opts.seed}_${i}` : null
+                };
+            });
+
+        const overallByDiff = {};
+        const ensureDiff = (d) => {
+            if (!overallByDiff[d]) {
+                overallByDiff[d] = {
+                    games: 0, wins: 0, ties: 0, scoreSum: 0, captures: 0, takeovers: 0,
+                    nukesSaved: 0, nukesFired: 0, torpedoes: 0, bombs: 0, multiCaps: 0,
+                    moveMs: 0, moveCount: 0, turnCapped: 0
+                };
+            }
+            return overallByDiff[d];
+        };
+
+        console.log(`\nRunning ${schedule.length} test game(s) [saveLogs=${opts.save}]...\n`);
+
+        for (let i = 0; i < schedule.length; i++) {
+            const spec = schedule[i];
+            const { record, savedPath, metrics } = runTestGame({ ...spec, budgetMs: opts.budgetMs, saveLog: opts.save });
+            const winnerStr = metrics.winner !== -1
+                ? `${record.players[metrics.winner].name}`
+                : `TIE(${metrics.ties.map(id => record.players[id].name).join(' & ')})`;
+
+            const pSummary = record.players.map((p, idx) => `${p.difficulty}:${metrics.scores[idx]}`).join(' | ');
+            const nukesInfo = `nukes=${metrics.nukesFiredByPlayer.reduce((a, b) => a + b, 0)}/${metrics.nukesSavedByPlayer.reduce((a, b) => a + b, 0)}`;
+            const stVals = Object.values(record.summary.statsByPlayer);
+            const torpTotal = stVals.reduce((a, s) => a + (s.torpedoes || 0), 0);
+            const bombTotal = stVals.reduce((a, s) => a + (s.bombs || 0), 0);
+            const tkTotal = stVals.reduce((a, s) => a + (s.takeovers || 0), 0);
+
+            console.log(
+                `#${String(i + 1).padStart(2, '0')} [${spec.mapSize.padEnd(6)}] ${spec.strategies.join(' vs ').padEnd(20)} ` +
+                `=> ${pSummary.padEnd(28)} | Win: ${winnerStr.padEnd(15)} | T=${String(metrics.turns).padStart(2)} ` +
+                `1stCap=T${metrics.firstCaptureTurn ?? '-'} maxMulti=${metrics.maxMultiCapture} tk=${tkTotal} ${nukesInfo} torp=${torpTotal} bomb=${bombTotal} (${metrics.endReason})`
+            );
+            if (savedPath) {
+                console.log(`    log: ${path.relative(process.cwd(), savedPath)}`);
+            }
+
+            record.players.forEach((p, idx) => {
+                const agg = ensureDiff(p.difficulty);
+                const st = record.summary.statsByPlayer[idx] || {};
+                agg.games++;
+                agg.scoreSum += metrics.scores[idx];
+                agg.captures += st.captures || 0;
+                agg.takeovers += st.takeovers || 0;
+                agg.bombs += st.bombs || 0;
+                agg.torpedoes += st.torpedoes || 0;
+                agg.nukesSaved += metrics.nukesSavedByPlayer[idx] || 0;
+                agg.nukesFired += metrics.nukesFiredByPlayer[idx] || 0;
+                agg.multiCaps += metrics.multiCapByPlayer[idx] || 0;
+                if (metrics.isTurnCapped) agg.turnCapped++;
+                if (metrics.winner === idx) agg.wins++;
+                else if (metrics.winner === -1 && metrics.ties.includes(idx)) agg.ties++;
+            });
+            for (const [d, mt] of Object.entries(metrics.moveTimesByDiff)) {
+                const agg = ensureDiff(d);
+                agg.moveMs += mt.totalMs;
+                agg.moveCount += mt.count;
+            }
+        }
+
+        console.log('\n=== AGGREGATE PERFORMANCE BY STRATEGY ===');
+        for (const [d, agg] of Object.entries(overallByDiff)) {
+            const winPct = ((agg.wins / agg.games) * 100).toFixed(0);
+            const avgScore = (agg.scoreSum / agg.games).toFixed(1);
+            const avgMs = agg.moveCount ? (agg.moveMs / agg.moveCount).toFixed(2) : '0';
+            console.log(
+                `  ${d.toUpperCase().padEnd(16)} | entries=${agg.games} | W=${agg.wins} (${winPct}%) T=${agg.ties} | ` +
+                `avgScore=${avgScore} | caps=${agg.captures} multiCaps=${agg.multiCaps} tk=${agg.takeovers} ` +
+                `nukes=${agg.nukesFired}/${agg.nukesSaved} torp=${agg.torpedoes} bomb=${agg.bombs} | avgMove=${avgMs}ms`
+            );
+        }
+        console.log('');
     }
-    console.log('');
 }
