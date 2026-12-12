@@ -1,3 +1,4 @@
+import { specialMove } from '../SpecialStrategy.js';
 // Astra 6.2 High. Search complete turns, including the opponent's best reply.
 import { buildBoardGraph, simulateCaptures } from '../AIEngine.js';
 import { evaluateGameEnd } from '../GameEngine.js';
@@ -365,7 +366,7 @@ function environment(context, graph, state, count) {
     }
     const noise = Float64Array.from(graph.vertexNeighbors, () => (context.rng?.() ?? 0.5) * 0.12);
     return { graph, connectivity: context.connectivity, me, next, count, weights, box, noise, salt,
-        majority: Math.floor(graph.faceCount / count) + 1, targets: [], pending: [] };
+        majority: Math.floor((graph.faceCount - graph.fallout.size) / count) + 1, targets: [], pending: [] };
 }
 
 // Evaluate land, protected footholds, and the cost of finishing each accessible
@@ -489,7 +490,7 @@ function applyCapture(env, child, capture, player) {
                     const owner = child.faces[neighbor];
                     if (owner >= 0) exposure += owner === player ? 1 : -1;
                 }
-                // Bonus tempo, torpedo and a future nuke, less the local blast risk.
+                // Bonus tempo and a possible silo, less the local blast risk.
                 child.reward += env.weights[player] * (135 - 29 * exposure);
             }
         }
@@ -611,6 +612,8 @@ function winningWall(env, state, moves) {
 }
 
 export function chooseMove(context) {
+    const action = specialMove(context);
+    if (action) return action;
     const graph = buildBoardGraph(context.connectivity);
     if (!graph) return -1;
     const count = context.players?.length || context.scores?.length || 2;

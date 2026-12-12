@@ -63,12 +63,12 @@ export function isPuckProtected(connectivity, vertexIdx, ownerId, faceOwners) {
  * Compute all faces newly captured by `playerId` via edge-wall flood-fill enclosure
  * (any enclosed component < 50% of total faces is captured).
  */
-export function computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, playerId) {
+export function computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, playerId, fallout) {
     const graph = buildBoardGraph(connectivity);
     if (!graph) {
         return { capturedFaces: [], capturedComponents: [], stolenFaces: [], stolenPucks: 0, pentagonsCaptured: [] };
     }
-    return simulateCaptures(graph, vertexOwners, faceOwners, playerId, []);
+    return simulateCaptures(graph, vertexOwners, faceOwners, playerId, [], fallout);
 }
 
 /**
@@ -104,12 +104,12 @@ export function resolveTurnMaxMoves(defaultMaxMoves, pendingPenalty = 0) {
 /**
  * Determine if ANY player can steal a vulnerable puck to complete a land on a full board.
  */
-export function canAnyPlayerCompleteLand(connectivity, vertexOwners, faceOwners) {
+export function canAnyPlayerCompleteLand(connectivity, vertexOwners, faceOwners, fallout) {
     const graph = buildBoardGraph(connectivity);
     if (!graph) return false;
 
     for (let fIdx = 0; fIdx < graph.faceCount; fIdx++) {
-        if (faceOwners.has(fIdx)) continue;
+        if (faceOwners.has(fIdx) || fallout?.has(fIdx)) continue;
         const verts = graph.faceVertices[fIdx];
         const counts = new Map();
 
@@ -170,30 +170,28 @@ export function getPlayerValidMoves(connectivity, vertexOwners, faceOwners, play
 /**
  * Evaluate whether the game has reached a win or endgame condition.
  */
-export function evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, playerCount, consecutiveSkips = 0) {
+export function evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, playerCount, consecutiveSkips = 0, canLaunch = false, fallout = buildBoardGraph(connectivity)?.fallout) {
     const graph = buildBoardGraph(connectivity);
     if (!graph) return { isGameOver: false, winnerId: -1, tiePlayers: [], reason: null };
 
-    const winThreshold = Math.floor(graph.faceCount / playerCount) + 1;
-    for (let i = 0; i < scores.length; i++) {
-        if (scores[i] >= winThreshold) {
-            return { isGameOver: true, winnerId: i, tiePlayers: [], reason: 'majority' };
-        }
-    }
-
-    const allFacesClaimed = faceOwners.size === graph.faceCount;
+    const playable = graph.faceCount - (fallout?.size ?? 0);
+    const winThreshold = Math.floor(playable / playerCount) + 1;
+    const allFacesClaimed = faceOwners.size === playable;
     const allVerticesClaimed = vertexOwners.size === graph.vertexCount;
     const deadlocked = consecutiveSkips >= playerCount;
 
     let ended = false;
     let reason = null;
-    if (allFacesClaimed) {
+    if (scores.some(score => score >= winThreshold)) {
+        ended = true;
+        reason = 'majority';
+    } else if (allFacesClaimed) {
         ended = true;
         reason = 'all_faces';
     } else if (deadlocked) {
         ended = true;
         reason = 'no_moves';
-    } else if (allVerticesClaimed && !canAnyPlayerCompleteLand(connectivity, vertexOwners, faceOwners)) {
+    } else if (!canLaunch && allVerticesClaimed && !canAnyPlayerCompleteLand(connectivity, vertexOwners, faceOwners, fallout)) {
         ended = true;
         reason = 'board_full';
     }
@@ -225,10 +223,9 @@ export function evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, 
  *  - BONUS (+1, +2, or +3 moves)
  *  - PENALTY (-1 or -2 moves)
  *  - BOMB (local explosion on the captured pentagon)
- *  - NUKE (player chooses any tile on the board to obliterate)
- *  - TORPEDO (underwater strike destroys a random puck of another player)
+ *  - NUKE (a single-use silo on the captured tile)
  */
-export function rollMysteryBoxReward({ hasOpponentPucks = true, rng = Math.random } = {}) {
+export function rollMysteryBoxReward({ rng = Math.random } = {}) {
     const r = rng();
 
     if (r < 0.36) {
@@ -260,36 +257,10 @@ export function rollMysteryBoxReward({ hasOpponentPucks = true, rng = Math.rando
         };
     }
 
-    if (r < 0.84) {
-        return {
-            type: 'NUKE',
-            moveDelta: 0,
-            message: 'NUKE READY!',
-            color: '#FF00FF'
-        };
-    }
-
-    // TORPEDO — if no opponent has any pucks yet, convert cleanly to +1 MOVE
-    if (!hasOpponentPucks) {
-        return {
-            type: 'BONUS',
-            moveDelta: 1,
-            message: '+1 MOVE!',
-            color: '#00FF66'
-        };
-    }
-
-    return {
-        type: 'TORPEDO',
-        moveDelta: 0,
-        message: 'TORPEDO!',
-        color: '#00EEFF'
-    };
+    return { type: 'NUKE', moveDelta: 0, message: 'SILO READY!', color: '#ff88ce' };
 }
 
-/**
- * Compute all vertices and faces destroyed when a BOMB or NUKE detonates on `targetFaceIdx`.
- */
+// A box bomb retains its original area effect. Only a bomb unclaims neighbors.
 export function computeBlastArea(connectivity, targetFaceIdx, vertexOwners, faceOwners) {
     const graph = buildBoardGraph(connectivity);
     if (!graph || targetFaceIdx < 0 || targetFaceIdx >= graph.faceCount) {
@@ -322,106 +293,4 @@ export function computeBlastArea(connectivity, targetFaceIdx, vertexOwners, face
     }
 
     return { removedVertices, unclaimedFaces, scoreDeltas };
-}
-
-/**
- * Pick a random puck belonging to another player for a TORPEDO strike,
- * along with any adjacent faces that become unclaimed when that puck is destroyed.
- */
-export function pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, playerId, rng = Math.random) {
-    const graph = buildBoardGraph(connectivity);
-    if (!graph) return null;
-
-    const enemyVerts = [];
-    for (const [vIdx, owner] of vertexOwners) {
-        if (owner !== playerId) {
-            enemyVerts.push({ vertexIdx: vIdx, victimId: owner });
-        }
-    }
-    if (enemyVerts.length === 0) return null;
-
-    const chosen = enemyVerts[Math.floor(rng() * enemyVerts.length)];
-    const unclaimedFaces = [];
-    const adjFaces = graph.vertexToFaces[chosen.vertexIdx];
-    for (let i = 0; i < adjFaces.length; i++) {
-        const fIdx = adjFaces[i];
-        if (faceOwners.get(fIdx) === chosen.victimId) {
-            unclaimedFaces.push({ faceIdx: fIdx, prevOwner: chosen.victimId });
-        }
-    }
-
-    return {
-        vertexIdx: chosen.vertexIdx,
-        victimId: chosen.victimId,
-        unclaimedFaces
-    };
-}
-
-/**
- * Evaluate the highest-impact target tile for an AI launching a NUKE,
- * including whether it's worth firing now vs saving for a later turn.
- */
-export function evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, playerId) {
-    const graph = buildBoardGraph(connectivity);
-    if (!graph) return { faceIdx: -1, score: -Infinity, enemyTiles: 0, enemyPucks: 0, worthFiring: false };
-
-    let bestFace = 0;
-    let bestScore = -Infinity;
-    let bestEnemyTiles = 0;
-    let bestEnemyPucks = 0;
-
-    for (let fIdx = 0; fIdx < graph.faceCount; fIdx++) {
-        const blast = computeBlastArea(connectivity, fIdx, vertexOwners, faceOwners);
-        let score = 0;
-        let enemyTiles = 0;
-        let enemyPucks = 0;
-
-        for (const { prevOwner } of blast.unclaimedFaces) {
-            if (prevOwner === playerId) score -= 140;
-            else {
-                score += 110;
-                enemyTiles++;
-            }
-        }
-        for (const vIdx of blast.removedVertices) {
-            const owner = vertexOwners.get(vIdx);
-            if (owner === playerId) score -= 20;
-            else {
-                score += 18;
-                enemyPucks++;
-            }
-        }
-
-        const directOwner = faceOwners.get(fIdx);
-        if (directOwner !== undefined && directOwner !== playerId) score += 25;
-
-        if (score > bestScore) {
-            bestScore = score;
-            bestFace = fIdx;
-            bestEnemyTiles = enemyTiles;
-            bestEnemyPucks = enemyPucks;
-        }
-    }
-
-    const fillRatio = vertexOwners.size / graph.vertexCount;
-    // Fire immediately if we destroy >= 2 enemy tiles, OR >= 1 enemy tile & net positive score,
-    // OR late game (>= 75% full) whenever net blast value is clearly positive!
-    const worthFiring =
-        (bestEnemyTiles >= 2 && bestScore >= 120) ||
-        (bestScore >= 110 && (bestEnemyTiles >= 1 || bestEnemyPucks >= 3)) ||
-        (fillRatio >= 0.75 && bestScore >= 55);
-    return {
-        faceIdx: bestFace,
-        score: bestScore,
-        enemyTiles: bestEnemyTiles,
-        enemyPucks: bestEnemyPucks,
-        worthFiring
-    };
-}
-
-/**
- * Choose the highest-impact target tile index for an AI launching a NUKE.
- */
-export function chooseBestNukeTarget(connectivity, vertexOwners, faceOwners, playerId) {
-    return evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, playerId).faceIdx;
 }

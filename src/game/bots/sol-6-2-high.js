@@ -1,3 +1,4 @@
+import { specialMove } from '../SpecialStrategy.js';
 import { buildBoardGraph } from '../AIEngine.js';
 
 const EMPTY = -1;
@@ -27,7 +28,7 @@ class TurnSearch {
         this.threatWeight = compact ? 0.8 : 1;
         this.captureTempo = compact ? 8 : 0;
         this.players = context.players?.length || context.scores?.length || 2;
-        this.threshold = Math.floor(graph.faceCount / this.players) + 1;
+        this.threshold = Math.floor((graph.faceCount - graph.fallout.size) / this.players) + 1;
         // The context gives the active player's remaining moves. Use the
         // standard turn length for replies, reduced by known penalty carryover.
         const turnLength = 3;
@@ -80,7 +81,7 @@ class TurnSearch {
             if (2 * size >= faceCount) continue;
             const tiles = [];
             for (let i = 0; i < size; i++) {
-                if (faces[queue[i]] !== player) tiles.push(queue[i]);
+                if (!this.graph.fallout.has(queue[i]) && faces[queue[i]] !== player) tiles.push(queue[i]);
             }
             if (tiles.length) components.push({ size, tiles });
         }
@@ -551,6 +552,8 @@ class TurnSearch {
 }
 
 export function chooseMove(context) {
+    const action = specialMove(context);
+    if (action) return action;
     const graph = buildBoardGraph(context.connectivity);
     if (!graph || graph.vertexCount === 0 || graph.faceCount === 0) return EMPTY;
     const search = new TurnSearch(graph, context);

@@ -1,54 +1,44 @@
-# Game Rules: The Game of Land
+# The Game of Land 2.0
 
-## Objective
-Capture the most territory on the sphere by surrounding tiles (hexagons and pentagons) with your color. The first player to capture a majority of the tiles wins!
+Surround tiles on a globe with your pucks. Each tile you own scores one point. The **Goal** on screen shows the score needed to win.
 
-## Players
-*   **2–8 Players** (Configurable: Human or AI Easy / Medium / Hard)
-*   Each player is assigned a unique color.
+## Taking a turn
 
-## Views & Controls
-*   **3D Globe / Ortelius Oval 2D Map**: Toggle between the interactive 3D globe and a flat **Ortelius Oval** projection map at any time using the **MAP / GLOBE** button. On the 2D map, drag left/right or up/down to pan across the globe.
-*   **Game Log**: Click **LOG** to view the move history with tile/vertex coordinates (`P01`, `H14`, `V042`) or export the game as JSON.
+Choose 2 to 8 human or AI players. Each turn starts with 1 to 9 moves, normally 3. Drag the globe to rotate and scroll or pinch to zoom. Switch to **MAP** for a flat view and drag to pan. **LOG** shows moves and periscope sightings and lets you download the game as JSON.
 
-## Gameplay Loop
+- **Place** a puck on an empty corner for one move. Tap it again this turn to undo if it touches none of your land.
+- **Steal** a vulnerable opponent puck for one move. The corner becomes empty. Placing your own puck there costs another move. A puck touching any of its owner's land is protected from stealing.
+- **Launch** a loaded silo or an earned torpedo for free during your turn. Fire before spending your last move, since that ends your turn automatically. Press **CANCEL** or Escape before picking a target to keep the shot.
 
-### Turns
-The game is played in turns. On each turn, a player has a limited number of **Moves** (configurable from 1 to 9, default is **3**).
+## Claiming territory
 
-### Actions
-On your turn, you can perform the following actions, each costing **1 Move**:
+Two adjacent friendly pucks form a wall along their shared edge. Close a loop around a region strictly smaller than half the globe to claim every playable tile and its corners inside. This works for a single tile or a whole territory, even enemy land. Smaller enclosures resolve first. Capturing enemy land takes its point and any loaded silo on it.
 
-1.  **Place a Puck**:
-    *   Click on an empty vertex (corner of a tile) to place a puck of your color.
-    *   **Undo**: You can click on a puck you placed *this turn* (if it has not yet claimed land) to remove it and refund the move cost.
+Player-colored borders mark ownership. Sand borders the water. Groves grow into hills and snowcapped peaks as more of your tiles connect. These decorations have no effect on scoring.
 
-2.  **Steal a Puck**:
-    *   You can remove an opponent's puck if it is **Vulnerable**.
-    *   **Vulnerable**: A puck is vulnerable if it is **NOT** connected to any captured land (tile) owned by that opponent.
-    *   If a puck is adjacent to at least one tile owned by its owner, it is **Protected** and cannot be stolen.
+## Presents and silos
 
-### Capturing Territory (Single Tiles & Multi-Tile Loops)
-*   **Surround to Capture**: Any edge between two adjacent pucks of your color acts as a wall. Whenever your walls **completely enclose a region smaller than half of the globe**, **every tile inside that enclosed loop is captured at once**—whether it is a single tile or a giant multi-tile pocket!
-*   **Effect**:
-    *   Every enclosed tile turns into the capturing player's color.
-    *   **All pucks** inside/on the enclosed tiles become owned by the capturing player (even if previously owned by an opponent).
-    *   If an enclosed tile was previously owned by another player, it is **stolen** from them (their score decreases, yours increases).
+The 12 pentagons each start with a present. Opening one by capture gives one of four results.
 
-## Special Mechanics: Mystery Boxes
-Pentagons (the 12 special tiles on the sphere) contain **Mystery Boxes**. Capture a pentagon to open its surprise!
+- **Bonus** adds 1, 2 or 3 moves immediately.
+- **Penalty** removes 1 or 2 moves. Unused penalties carry forward, leaving at least one move at the start of a turn.
+- **Bomb** clears the pentagon's pucks and unclaims the tile and its neighbors, destroying any silos there.
+- **Silo** replaces the present on that tile. Keep it for later or click the silo and then any tile on either view. If someone takes the silo tile before launch, they get the shot. After launch the silo disappears.
 
-*   **Bonus Moves (+1, +2, or +3 Moves)**: Gain extra moves on your current turn.
-*   **Negative Moves (-1 or -2 Moves)**: Lose moves on your current turn—if you don't have enough moves left this turn, the remaining penalty carries over to your next turn!
-*   **BOMB!**: Detonates right on the pentagon—all pucks on that pentagon blow away, and any land relying on them becomes unclaimed.
-*   **NUKE!**: Adds a Nuke to your inventory! You can **save it across turns** and launch it on any of your turns by clicking the **NUKE** button, then clicking **any tile** on the 3D globe or 2D Ortelius map to obliterate it and unclaim adjacent tiles (press `ESC` or click **CANCEL NUKE** to disarm).
-*   **TORPEDO!**: An underwater strike that locks onto and destroys a **random puck** belonging to another player (and unclaims any land that relied on it).
+A nuke removes every puck touching its target, including protected and friendly pucks. The target turns **permanently gray and neutral**. Its former owner loses one point. Neighboring land keeps its owner, and shared corners can be used again. A present, silo or submarine on the target is lost without awarding a prize. Landing another shot there cannot reduce the goal again.
 
-## Deadlock Prevention & Winning Conditions
-*   **No Valid Moves**: If a player has no legal moves left on their turn, the game announces that the player has no more moves and skips to the next player. On a full board, human players can also use **PASS** if they have no productive move.
-*   The game ends when:
-    1.  **Majority Rule**: A player reaches `Floor(Total Tiles / Player Count) + 1` captured tiles.
-    2.  **Full Board / All Tiles Claimed**: All tiles are claimed, or all vertices are filled and no player can steal a puck to complete a land (or all players consecutively have no moves). The player with the highest score wins (ties result in a Draw).
+## Hunting submarines
 
----
+One neutral submarine starts in the ocean for each player. After **each player's turn**, each submarine moves one edge to an available blue tile or stays put if trapped. No two can share a tile. Land, fallout and presents block travel. Pucks on the water's corners do not.
+
+Every 3 to 5 turns each submarine shows its periscope for one turn. Check the log for the last sighting. Two turns later, that submarine can be at most two water edges away. Surround its tile, even inside a larger loop, to catch it whether visible or submerged. Each catch permanently removes that submarine and earns one torpedo.
+
+Choose **TORPEDO** and click any occupied corner. The target and all pucks one edge away disappear, including friendly and protected pucks. Land, scores and silos stay intact.
+
+## Winning
+
+The goal is `floor((total tiles - gray tiles) / player count) + 1`. A new fallout tile immediately changes the number of playable tiles and can end the game. For example, on a 42-tile globe with two players, the first gray tile lowers the goal from 22 to 21.
+
+If every playable tile is claimed, nobody can act, or the board is full with no productive steal or launch available, the highest score wins. Players can **PASS** on a full board. If everyone passes in succession, scores decide the game. Equal leading scores result in a draw.
+
 Copyright &copy; 2025 Alex Pachikov. All rights reserved.

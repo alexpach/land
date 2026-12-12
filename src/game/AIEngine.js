@@ -71,6 +71,7 @@ export function buildBoardGraph(connectivity) {
     const graph = {
         vertexCount,
         faceCount,
+        fallout: new Set(connectivity.fallout),
         vertexToFaces,
         vertexNeighbors,
         faceNeighbors,
@@ -108,7 +109,7 @@ function countOwnedNeighbors(graph, vertexIdx, playerId, vertexOwners) {
  * (exact match of captureTerritory in main.js) assuming `extraOwnedVertices`
  * are also owned by `playerId`.
  */
-export function simulateCaptures(graph, vertexOwners, faceOwners, playerId, extraOwnedVertices = []) {
+export function simulateCaptures(graph, vertexOwners, faceOwners, playerId, extraOwnedVertices = [], fallout = graph.fallout) {
     const { faceCount, faceNeighbors, faceVertices, faceIsPentagon } = graph;
     const extraSet = extraOwnedVertices.length > 0 ? new Set(extraOwnedVertices) : null;
 
@@ -149,6 +150,7 @@ export function simulateCaptures(graph, vertexOwners, faceOwners, playerId, extr
             const compFaces = [];
             for (let k = 0; k < tail; k++) {
                 const fIdx = queue[k];
+                if (fallout?.has(fIdx)) continue;
                 const prevOwner = faceOwners.get(fIdx);
                 if (prevOwner !== playerId) {
                     compFaces.push(fIdx);
@@ -227,7 +229,7 @@ function countBombExposure(graph, pentagonFaceIdx, playerId, faceOwners) {
  */
 function scoreCaptureResult(graph, sim, state, evalPlayerId = state.playerId) {
     const { faceOwners, mysteryBoxData, scores, playerCount } = state;
-    const winThreshold = Math.floor(graph.faceCount / playerCount) + 1;
+    const winThreshold = Math.floor((graph.faceCount - graph.fallout.size) / playerCount) + 1;
     const currentScore = scores[evalPlayerId] || 0;
 
     if (sim.capturedFaces.length === 0) return 0;
@@ -247,10 +249,8 @@ function scoreCaptureResult(graph, sim, state, evalPlayerId = state.playerId) {
         if (!hasUnopenedBox(pIdx, mysteryBoxData)) continue;
         const { ownAdjacent, oppAdjacent } = countBombExposure(graph, pIdx, evalPlayerId, faceOwners);
 
-        // v1.1.0 Mystery Box EV:
-        // 36% Bonus (+2 avg moves), 16% Nuke (+1.5 tiles EV), 16% Torpedo (+0.5 tiles EV),
-        // 16% Penalty (-1.4 avg moves), 16% Bomb (-1 - ownAdjacent tiles, +oppAdjacent collateral)
-        const positiveEV = 135;
+        // 36% bonus, 32% silo, 16% penalty and 16% local bomb.
+        const positiveEV = 105;
         const penaltyEV = 30;
         const bombLossEV = 25 + ownAdjacent * 85;
         const bombCollateralEV = oppAdjacent * 55;
@@ -377,7 +377,7 @@ function analyzeFaces(graph, vertexOwners, faceOwners, playerId) {
     const analysis = [];
 
     for (let fIdx = 0; fIdx < faceCount; fIdx++) {
-        if (faceOwners.get(fIdx) === playerId) continue;
+        if (graph.fallout.has(fIdx) || faceOwners.get(fIdx) === playerId) continue;
 
         const verts = faceVertices[fIdx];
         const size = verts.length;
@@ -533,6 +533,7 @@ function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited,
         if (tail < half) {
             for (let k = 0; k < tail; k++) {
                 const fIdx = queue[k];
+                if (graph.fallout.has(fIdx)) continue;
                 const prev = fo[fIdx];
                 if (prev !== playerId) {
                     if (prev !== -1) scores[prev]--;
@@ -567,52 +568,7 @@ function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited,
                                     fo[af] = -1;
                                 }
                             }
-                        } else if (r < 0.84) {
-                            // NUKE (16%): approximate by blasting an enemy-owned face if one exists
-                            let bestNukeFace = -1;
-                            for (let nf = 0; nf < fc; nf++) {
-                                if (fo[nf] !== -1 && fo[nf] !== playerId) {
-                                    bestNukeFace = nf;
-                                    break;
-                                }
-                            }
-                            if (bestNukeFace !== -1) {
-                                const nvs = graph.faceVertices[bestNukeFace];
-                                const aff = new Set([bestNukeFace]);
-                                for (let m = 0; m < nvs.length; m++) {
-                                    const fv = nvs[m];
-                                    if (vo[fv] !== -1) {
-                                        vo[fv] = -1;
-                                        const adjF = graph.vertexToFaces[fv];
-                                        for (let a = 0; a < adjF.length; a++) aff.add(adjF[a]);
-                                    }
-                                }
-                                for (const af of aff) {
-                                    if (fo[af] !== -1) {
-                                        scores[fo[af]]--;
-                                        fo[af] = -1;
-                                    }
-                                }
-                            }
-                        } else {
-                            // TORPEDO (16%): destroy a random opponent puck
-                            const enemyVs = [];
-                            for (let vIdx = 0; vIdx < graph.vertexCount; vIdx++) {
-                                if (vo[vIdx] !== -1 && vo[vIdx] !== playerId) enemyVs.push(vIdx);
-                            }
-                            if (enemyVs.length > 0) {
-                                const tv = enemyVs[Math.floor(rng() * enemyVs.length)];
-                                const victim = vo[tv];
-                                vo[tv] = -1;
-                                const adjF = graph.vertexToFaces[tv];
-                                for (let a = 0; a < adjF.length; a++) {
-                                    if (fo[adjF[a]] === victim) {
-                                        scores[victim]--;
-                                        fo[adjF[a]] = -1;
-                                    }
-                                }
-                            }
-                        }
+                        } // A silo is optional. Its value is accounted for in candidate scoring.
                     }
                 }
             }
@@ -680,7 +636,7 @@ function chooseEasyMove(graph, state) {
  */
 function chooseMediumMove(graph, state) {
     const { vertexOwners, faceOwners, mysteryBoxData, playerId, movesRemaining, players, scores, playerCount } = state;
-    const winThreshold = Math.floor(graph.faceCount / playerCount) + 1;
+    const winThreshold = Math.floor((graph.faceCount - graph.fallout.size) / playerCount) + 1;
 
     // 1. Immediate 1-move captures
     const closers = getOneMoveClosers(graph, vertexOwners, playerId);
@@ -745,7 +701,7 @@ function chooseMediumMove(graph, state) {
         const adjFaces = graph.vertexToFaces[v];
         for (let i = 0; i < adjFaces.length; i++) {
             const fIdx = adjFaces[i];
-            if (faceOwners.has(fIdx)) continue;
+            if (graph.fallout.has(fIdx) || faceOwners.has(fIdx)) continue;
 
             const fvs = graph.faceVertices[fIdx];
             let myC = 0;
@@ -800,7 +756,7 @@ function chooseMediumMove(graph, state) {
  */
 function chooseHardMove(graph, state) {
     const { vertexOwners, faceOwners, mysteryBoxData, playerId, movesRemaining, players, scores, playerCount } = state;
-    const winThreshold = Math.floor(graph.faceCount / playerCount) + 1;
+    const winThreshold = Math.floor((graph.faceCount - graph.fallout.size) / playerCount) + 1;
     const myScore = scores[playerId] || 0;
 
     // -------------------------------------------------------------------------
@@ -1097,7 +1053,7 @@ function chooseHardMove(graph, state) {
         const adjFaces = graph.vertexToFaces[v];
         for (let i = 0; i < adjFaces.length; i++) {
             const fIdx = adjFaces[i];
-            if (faceOwners.has(fIdx)) continue;
+            if (graph.fallout.has(fIdx) || faceOwners.has(fIdx)) continue;
             const fvs = graph.faceVertices[fIdx];
             let myC = 0;
             let oppC = 0;

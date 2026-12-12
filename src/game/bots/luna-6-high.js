@@ -1,7 +1,10 @@
+import { specialMove } from '../SpecialStrategy.js';
 import { buildBoardGraph, isVertexProtected, simulateCaptures } from '../AIEngine.js';
 
 /** A bounded tactical policy that favors safe territory and short enclosures. */
 export function chooseMove(context) {
+    const action = specialMove(context);
+    if (action) return action;
     const {
         connectivity, vertexOwners, faceOwners, playerId, scores = [], players = [],
         movesRemaining = 1, rng = Math.random
@@ -20,7 +23,7 @@ export function chooseMove(context) {
     if (!legal.length) return -1;
 
     const myScore = scores[playerId] || 0;
-    const threshold = Math.floor(graph.faceCount / Math.max(2, players.length || scores.length || 2)) + 1;
+    const threshold = Math.floor((graph.faceCount - graph.fallout.size) / Math.max(2, players.length || scores.length || 2)) + 1;
     const empty = legal.filter(v => !vertexOwners.has(v));
     const steal = legal.filter(v => vertexOwners.has(v));
     const faceOwnersAfter = faceOwners;

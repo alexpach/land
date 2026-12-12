@@ -1,3 +1,4 @@
+import { specialMove } from '../SpecialStrategy.js';
 /**
  * Claude Sonnet 5.5 High: "Need-Tempo Planner" for The Game of Land.
  *
@@ -153,7 +154,7 @@ function placeAndCapture(g, st, p, v, winT, scratch) {
         for (const f of comp.faces) {
             if (st.winner >= 0) return captured;
             const prev = fo[f];
-            if (prev === p) continue;
+            if (prev === p || g.fallout.has(f)) continue;
             if (prev !== -1) sc[prev]--;
             sc[p]++;
             captured++;
@@ -162,7 +163,7 @@ function placeAndCapture(g, st, p, v, winT, scratch) {
             for (let m = 0; m < vs.length; m++) vo[vs[m]] = p;
             if (g.faceIsPentagon[f] && st.box[f]) {
                 st.box[f] = 0;
-                // Mystery box EV: ~neutral bonus/nuke/torpedo gain vs bomb risk on adjacent land.
+                // Mystery box EV: ~neutral bonus/silo gain vs bomb risk on adjacent land.
                 let ownAdj = 0;
                 let oppAdj = 0;
                 const seen = new Set();
@@ -403,6 +404,8 @@ function legalFallback(g, vo, fo, p) {
 }
 
 export function chooseMove(ctx) {
+    const action = specialMove(ctx);
+    if (action) return action;
     const g = buildBoardGraph(ctx.connectivity);
     if (!g) return -1;
     const me = ctx.playerId;
@@ -411,7 +414,7 @@ export function chooseMove(ctx) {
     if (fallback === -1) return -1;
 
     const np = st.np;
-    const winT = Math.floor(g.faceCount / np) + 1;
+    const winT = Math.floor((g.faceCount - g.fallout.size) / np) + 1;
     const scratch = { visited: new Uint8Array(g.faceCount), queue: new Int32Array(g.faceCount) };
     // Search depth is capped at 3 plies per turn so decision time stays bounded for large move budgets.
     const m = Math.min(3, Math.max(1, ctx.movesRemaining || 1));

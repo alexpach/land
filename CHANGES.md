@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0] - 2026-12-12
+- **Silos and fallout**. A present can leave a loaded silo on its tile. Capture it from a rival or fire it once. Gray fallout permanently reduces the number of playable tiles.
+- **Submarines**. Track periscopes and surround a submarine to earn a targeted torpedo. Torpedoes clear connected pucks one edge from impact and leave land intact.
+- **Connected terrain**. Beaches, groves, hills and snowy peaks grow across shared borders. The original Press Start 2P font is bundled for offline play.
+- **Bot decisions**. All strategies use the same public information, action checks and pass rules. Live and tournament games share the new mechanics.
+- **Recordings**. Game logs include the version, periscope sightings, captures, launches and final goal. Local logs are grouped by version.
+
 ## [1.3.0] - 2026-12-12
 - **Pluggable AI Bot Roster & Bakeoff Entrants**: Added a dynamic `StrategyRegistry` with automatic Vite bot discovery (`src/game/bots/`), state isolation, and strict illegal-move enforcement, plus 8 selectable AI bakeoff entrants (`Astra 6.2 High`, `Fable 5.2 High`, `GPT-6 Luna High`, `Mythos 5.2 High`, `Neon 4 High`, `Sol 6.2 High`, `Sonnet 5.5 High`, and `Terra 6.1 High`).
 - **In-Browser AI Tournament Mode**: Added a **Tournament** button and modal on the start screen backed by a Web Worker (`TournamentEngine` + `tournamentWorker`) to run deterministic, seeded round-robin AI tournaments with live progress and standings right in the browser.

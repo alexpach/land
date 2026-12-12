@@ -7,6 +7,8 @@
  * real modules exist and export a synchronous `chooseMove(context)` function.
  */
 
+import { legalStrike } from './World.js';
+import { specialMove } from './SpecialStrategy.js';
 import { chooseAIMove } from './AIEngine.js';
 import { getPlayerValidMoves, isPuckProtected } from './GameEngine.js';
 
@@ -31,25 +33,14 @@ export const BAKEOFF_ENTRANTS = Object.freeze([
 
 const entrantMetaById = new Map(BAKEOFF_ENTRANTS.map(e => [e.id, e]));
 const registry = new Map();
+let deciding = false;
 
 function initBuiltins() {
     for (const meta of BUILTIN_STRATEGIES) {
-        registry.set(meta.id, {
+        registry.set(meta.id, Object.freeze({
             ...meta,
-            chooseMove: (ctx) => chooseAIMove({
-                connectivity: ctx.connectivity,
-                vertexOwners: ctx.vertexOwners,
-                faceOwners: ctx.faceOwners,
-                mysteryBoxData: ctx.mysteryBoxData ?? null,
-                playerId: ctx.playerId,
-                difficulty: meta.id,
-                movesRemaining: ctx.movesRemaining,
-                players: ctx.players,
-                scores: ctx.scores,
-                rng: ctx.rng,
-                budgetMs: ctx.budgetMs
-            })
-        });
+            chooseMove: ctx => specialMove(ctx) ?? chooseAIMove(ctx)
+        }));
     }
 }
 
@@ -60,18 +51,18 @@ initBuiltins();
  * loader, and unit tests). Ignores modules without a synchronous `chooseMove`.
  */
 export function registerStrategyModule(id, mod, metaOverrides = {}) {
-    if (!id || !mod || typeof mod.chooseMove !== 'function') return false;
+    if (deciding || !id || registry.get(id)?.kind === 'builtin' || !mod || typeof mod.chooseMove !== 'function') return false;
     const known = entrantMetaById.get(id);
     const entry = {
         id,
         name: metaOverrides.name || known?.name || id,
         shortName: metaOverrides.shortName || known?.shortName || id.slice(0, 4).toUpperCase(),
-        kind: metaOverrides.kind || known?.kind || 'model',
+        kind: 'model',
         modulePath: metaOverrides.modulePath || known?.modulePath || null,
         defaultInTournament: metaOverrides.defaultInTournament ?? true,
         chooseMove: mod.chooseMove
     };
-    registry.set(id, entry);
+    registry.set(id, Object.freeze(entry));
     return true;
 }
 
@@ -80,7 +71,7 @@ export function registerStrategyModule(id, mod, metaOverrides = {}) {
  */
 export function unregisterStrategy(id) {
     const entry = registry.get(id);
-    if (!entry || entry.kind === 'builtin') return false;
+    if (deciding || !entry || entry.kind === 'builtin') return false;
     return registry.delete(id);
 }
 
@@ -155,12 +146,12 @@ export function getStrategyShortName(strategyId) {
 
 /**
  * Validate whether `vertexIdx` is a legal move (place on empty vertex, steal
- * vulnerable opponent puck, or -1 only when no legal move exists).
+ * vulnerable opponent puck, or -1 to pass on a full board).
  */
-export function isLegalMove(connectivity, vertexOwners, faceOwners, playerId, vertexIdx, { allowVoluntaryPass = false } = {}) {
+export function isLegalMove(connectivity, vertexOwners, faceOwners, playerId, vertexIdx) {
     if (!connectivity || !connectivity.vertices) return false;
     if (vertexIdx === -1) {
-        if (allowVoluntaryPass) return true;
+        if (vertexOwners.size === connectivity.vertices.length) return true;
         return !getPlayerValidMoves(connectivity, vertexOwners, faceOwners, playerId).hasAnyMove;
     }
     if (!Number.isInteger(vertexIdx) || vertexIdx < 0 || vertexIdx >= connectivity.vertices.length) {
@@ -174,22 +165,44 @@ export function isLegalMove(connectivity, vertexOwners, faceOwners, playerId, ve
     return !isPuckProtected(connectivity, vertexIdx, ownerId, faceOwners);
 }
 
+// Give each strategy its own immutable topology so even derived graph caches
+// cannot be used to change the engine's or another strategy's adjacency data.
+const topologies = new WeakMap();
+function isolatedTopology(board, id, fallout = new Set()) {
+    if (!topologies.has(board)) topologies.set(board, new Map());
+    const cache = topologies.get(board);
+    const key = [...fallout].join(',');
+    if (cache.get(id)?.key !== key) {
+        const freeze = obj => {
+            if (obj && typeof obj === 'object') {
+                for (const value of Object.values(obj)) freeze(value);
+                Object.freeze(obj);
+            }
+            return obj;
+        };
+        const { faces, vertices, edgeToFaces, edgeList } = board;
+        const data = structuredClone({ faces, vertices, edgeToFaces, edgeList, fallout: [...fallout] });
+        cache.set(id, { key, data: freeze(data) });
+    }
+    return cache.get(id).data;
+}
+
 function buildIsolatedBotContext(strategyId, context) {
-    const playersCopy = Array.isArray(context.players)
-        ? context.players.map(p => (p && typeof p === 'object' ? { ...p } : p))
-        : [];
+    const { world, connectivity, playerId, movesRemaining = 1, budgetMs = DEFAULT_BOT_BUDGET_MS } = context;
     return {
-        connectivity: context.connectivity,
+        connectivity: isolatedTopology(connectivity, strategyId, world?.fallout),
         vertexOwners: new Map(context.vertexOwners),
         faceOwners: new Map(context.faceOwners),
         mysteryBoxData: context.mysteryBoxData ? new Map(context.mysteryBoxData) : null,
-        playerId: context.playerId,
-        difficulty: strategyId,
-        movesRemaining: context.movesRemaining ?? 1,
-        players: playersCopy,
-        scores: Array.isArray(context.scores) ? [...context.scores] : [],
-        rng: typeof context.rng === 'function' ? context.rng : Math.random,
-        budgetMs: context.budgetMs ?? DEFAULT_BOT_BUDGET_MS
+        silos: new Set(world?.silos), fallout: new Set(world?.fallout),
+        turn: world?.turn ?? 1,
+        turnsSinceCapture: world ? world.turn - world.lastCaptureTurn : 0,
+        sightings: structuredClone(world?.sightings ?? []),
+        playerId, movesRemaining, budgetMs, difficulty: strategyId,
+        players: (context.players ?? []).map(({ id, name, type, difficulty, torpedoes = 0, nextTurnPenalty = 0 }) =>
+            ({ id, name, type, difficulty, torpedoes, nextTurnPenalty })),
+        scores: [...(context.scores ?? [])],
+        rng: context.rng ?? Math.random
     };
 }
 
@@ -198,6 +211,7 @@ function buildIsolatedBotContext(strategyId, context) {
  * Protects live state from mutation by passing isolated copies to external bots.
  */
 export function dispatchStrategyMove(strategyId, context) {
+    if (deciding) throw new Error('Nested strategy decisions are not allowed');
     const entry = getStrategy(strategyId);
     if (!entry) {
         return {
@@ -209,34 +223,28 @@ export function dispatchStrategyMove(strategyId, context) {
         };
     }
 
-    const callContext = entry.kind === 'builtin'
-        ? {
-            ...context,
-            difficulty: entry.id,
-            rng: typeof context.rng === 'function' ? context.rng : null,
-            budgetMs: context.budgetMs ?? 75
-        }
-        : buildIsolatedBotContext(entry.id, context);
+    const callContext = buildIsolatedBotContext(entry.id, context);
 
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     let rawMove = -1;
     let error = null;
     try {
-        rawMove = entry.chooseMove(callContext);
+        deciding = true;
+        const choice = entry.chooseMove(callContext);
+        rawMove = choice && typeof choice === 'object'
+            ? { type: choice.type, source: choice.source, target: choice.target }
+            : choice;
     } catch (err) {
         error = err instanceof Error ? err.message : String(err);
         rawMove = -1;
+    } finally {
+        deciding = false;
     }
     const durationMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
 
-    const legal = !error && isLegalMove(
-        context.connectivity,
-        context.vertexOwners,
-        context.faceOwners,
-        context.playerId,
-        rawMove,
-        { allowVoluntaryPass: entry.kind === 'builtin' }
-    );
+    const legal = !error && (typeof rawMove === 'object'
+        ? Boolean(context.world) && legalStrike(context.world, context.playerId, rawMove)
+        : isLegalMove(context.connectivity, context.vertexOwners, context.faceOwners, context.playerId, rawMove));
 
     if (legal) {
         return { move: rawMove, rawMove, isLegal: true, error: null, durationMs };
@@ -252,7 +260,7 @@ export function dispatchStrategyMove(strategyId, context) {
 }
 
 /**
- * Convenience dispatcher returning a legal vertex index (or -1 if none / fallback).
+ * Convenience dispatcher returning a legal action (or -1 if none / fallback).
  * In live play, if an unknown strategy ID is passed, falls back to built-in medium.
  */
 export function chooseStrategyMove(strategyId, context) {

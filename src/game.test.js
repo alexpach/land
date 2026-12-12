@@ -7,9 +7,6 @@ import {
     formatVertexCoord,
     rollMysteryBoxReward,
     computeBlastArea,
-    pickRandomTorpedoTarget,
-    chooseBestNukeTarget,
-    evaluateBestNukeTarget,
     getPlayerValidMoves,
     evaluateGameEnd,
     applyMovePenalty,
@@ -289,59 +286,19 @@ describe('GameEngine', () => {
         expect(formatTileCoord(connectivity, 0)).toMatch(/^[PH]\d{2}$/);
     });
 
-    it('rolls all 5 Mystery Box reward types and converts Torpedo cleanly when no enemy pucks exist', () => {
-        const seq = (val) => () => val;
-        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.10) }).type).toBe('BONUS');
-        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.40) }).type).toBe('PENALTY');
-        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.55) }).type).toBe('BOMB');
-        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.75) }).type).toBe('NUKE');
-        expect(rollMysteryBoxReward({ hasOpponentPucks: true, rng: seq(0.95) }).type).toBe('TORPEDO');
-        expect(rollMysteryBoxReward({ hasOpponentPucks: false, rng: seq(0.95) }).type).toBe('BONUS');
+    it('rolls four present outcomes and never grants a torpedo', () => {
+        const outcomes = [.1, .4, .55, .75, .99].map(r => rollMysteryBoxReward({ rng: () => r }).type);
+        expect(outcomes).toEqual(['BONUS', 'PENALTY', 'BOMB', 'NUKE', 'NUKE']);
     });
 
-    it('computes Nuke blast area and selects enemy-owned cluster for AI nuke target', () => {
+    it('retains the adjacent land damage of a box bomb', () => {
         const connectivity = createSmallBoard();
-        const vertexOwners = new Map();
-        const faceOwners = new Map();
-
-        // Player 1 owns face 5 and all its vertices
-        const enemyFace = 5;
-        faceOwners.set(enemyFace, 1);
-        for (const v of connectivity.faces[enemyFace].indices) {
-            vertexOwners.set(v, 1);
-        }
-
-        const blast = computeBlastArea(connectivity, enemyFace, vertexOwners, faceOwners);
-        expect(blast.removedVertices.length).toBe(connectivity.faces[enemyFace].indices.length);
-        expect(blast.unclaimedFaces.some(f => f.faceIdx === enemyFace)).toBe(true);
-
-        const aiTarget = chooseBestNukeTarget(connectivity, vertexOwners, faceOwners, 0);
-        expect(aiTarget).toBe(enemyFace);
-
-        const goodEval = evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, 0);
-        expect(goodEval.worthFiring).toBe(true);
-
-        // On an empty board, AI should save its Nuke for a later turn
-        const emptyEval = evaluateBestNukeTarget(connectivity, new Map(), new Map(), 0);
-        expect(emptyEval.worthFiring).toBe(false);
-    });
-
-    it('picks a random opponent puck for Torpedo and unclaims dependent enemy land', () => {
-        const connectivity = createSmallBoard();
-        const vertexOwners = new Map();
-        const faceOwners = new Map();
-
-        const targetFace = 3;
-        faceOwners.set(targetFace, 1);
-        for (const v of connectivity.faces[targetFace].indices) {
-            vertexOwners.set(v, 1);
-        }
-
-        const strike = pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, 0, () => 0);
-        expect(strike).not.toBeNull();
-        expect(strike.victimId).toBe(1);
-        expect(connectivity.faces[targetFace].indices).toContain(strike.vertexIdx);
-        expect(strike.unclaimedFaces.some(f => f.faceIdx === targetFace)).toBe(true);
+        const f = 5;
+        const neighbor = buildBoardGraph(connectivity).faceNeighbors[f][0].neighbor;
+        const pucks = new Map(connectivity.faces[f].indices.map(v => [v, 1]));
+        const damage = computeBlastArea(connectivity, f, pucks, new Map([[f, 1], [neighbor, 0]]));
+        expect(damage.removedVertices).toHaveLength(pucks.size);
+        expect(damage.unclaimedFaces).toHaveLength(2);
     });
 
     it('detects no-valid-moves deadlock and ends game cleanly', () => {

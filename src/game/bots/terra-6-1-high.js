@@ -1,14 +1,17 @@
+import { specialMove } from '../SpecialStrategy.js';
 import { buildBoardGraph, simulateCaptures, isVertexProtected } from '../AIEngine.js';
 
 // Search complete turns, using the same enclosure calculation as the game.
 // A small beam keeps work bounded even on the largest boards.
 export function chooseMove(context) {
+    const action = specialMove(context);
+    if (action) return action;
     const { connectivity, vertexOwners, faceOwners, playerId, mysteryBoxData, players = [], scores = [] } = context;
     const graph = buildBoardGraph(connectivity);
     if (!graph) return -1;
     const rng = context.rng || (() => 0.5);
     const count = players.length || scores.length || 2;
-    const threshold = Math.floor(graph.faceCount / count) + 1;
+    const threshold = Math.floor((graph.faceCount - graph.fallout.size) / count) + 1;
     const moves = Math.max(1, Math.min(3, context.movesRemaining || 1));
     const initialScores = Array.from({ length: count }, (_, p) => scores[p] || 0);
     const tie = Array.from({ length: graph.vertexCount }, () => rng() * 0.001);

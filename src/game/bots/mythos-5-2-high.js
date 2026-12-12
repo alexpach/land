@@ -1,3 +1,4 @@
+import { specialMove } from '../SpecialStrategy.js';
 /**
  * Claude Mythos 5.2 High: turn-planning bot for The Game of Land.
  *
@@ -68,7 +69,7 @@ function getTopo(connectivity) {
         fadj[f] = uniq;
     }
     T = {
-        V, F, half: F / 2,
+        V, F, fallout: g.fallout, half: F / 2,
         nbr: g.vertexNeighbors, vf: g.vertexToFaces, fv: g.faceVertices, pent: g.faceIsPentagon,
         eStart, eN, eA, eB, fadj,
         stamp: new Int32Array(F), queue: new Int32Array(F), cap: new Int32Array(F), tick: 0,
@@ -110,7 +111,7 @@ function probe(T, vo, fo, p) {
         }
         if (tail < half) {
             for (let k = 0; k < tail; k++) {
-                if (fo[queue[k]] !== p) cap[capN++] = queue[k];
+                if (!T.fallout.has(queue[k]) && fo[queue[k]] !== p) cap[capN++] = queue[k];
             }
         }
     }
@@ -622,6 +623,8 @@ function legalFallback(T, S, me) {
 }
 
 export function chooseMove(context) {
+    const action = specialMove(context);
+    if (action) return action;
     const T = getTopo(context.connectivity);
     if (!T) return -1;
     const me = context.playerId;
@@ -667,7 +670,7 @@ export function chooseMove(context) {
         me,
         opps,
         budget,
-        winT: Math.floor(T.F / playerCount) + 1,
+        winT: Math.floor((T.F - T.fallout.size) / playerCount) + 1,
         rng: typeof context.rng === 'function' ? context.rng : Math.random,
         widths: small ? [10, 5, 3, 1] : mid ? [8, 4, 2, 1] : [5, 2, 1],
         plansPerDepth: small ? [6, 3, 2] : mid ? [5, 3, 2] : [4, 2],

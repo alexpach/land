@@ -1,63 +1,23 @@
-# AI Strategy & Logic
+# AI play in Land 2.0
 
-This document outlines the improved logic and algorithms for the AI players in the Land Game. The goal is to move from random behavior to strategic, challenging gameplay.
+Live matches and tournaments use the same strategy dispatcher. Each strategy receives a public snapshot and returns one choice. The game validates the choice, resolves captures and rewards, and calls the strategy again if moves remain. A launch uses the loaded silo or one torpedo and leaves the move budget unchanged.
 
-## Core Concepts
+## Decisions shared by the installed bots
 
-### 1. Game State Representation
-To make efficient decisions, the AI needs a clear view of the board:
--   **Vertex Graph**: Adjacency list of vertices.
--   **Face Graph**: Which vertices belong to which face (land).
--   **Ownership Map**: Current owner of each vertex.
--   **Vulnerability Map**: Which of the opponent's pucks are vulnerable (not connected to their land).
+All eleven strategies call the optional policy in [SpecialStrategy.js](src/game/SpecialStrategy.js) before their individual puck searches. Custom bots may choose their own policy through the same [move interface](HOWTO-BUILD-AI-PLAYER.md).
 
-### 2. Move Evaluation (Scoring)
-Each potential move (placing a puck) will be assigned a score based on several factors:
--   **Capture Potential**: Does this move complete a face (capture land)? (+High)
--   **Defense**: Does this move block an opponent from completing a face? (+Medium)
--   **Connectivity**: Is this vertex adjacent to existing owned vertices/land? (+Low)
--   **Threat**: Does this move place a puck that is immediately vulnerable to capture? (-High)
--   **Aggression**: Does this move capture an opponent's vulnerable puck? (+Medium)
+- Weigh the loss of friendly pucks against enemy pucks removed. Value enemy land and especially a loaded silo when choosing a tile. Keep a shot if the available targets are weak. Check whether a lower goal would immediately hand another player the win.
+- Score torpedoes using the occupied corner and its direct neighbors. Never credit a torpedo with destroying land.
+- Try to finish a visible submarine enclosure within the remaining moves. After a sighting expires, check reachable adjacent water. A sighting is historical evidence, not a guarantee.
+- Look for loops that steal loaded silos. Exclude permanent fallout when counting captures and calculating the goal. Gray tiles remain in the physical graph for flood fill.
+- When very few corners remain, or a crowded board has stalled for several rounds, favor a completion over repeated steals. Fill open corners and pass on full boards without a productive follow-up.
 
-## Difficulty Levels
+## Individual searches
 
-### Level 1: Easy (The Novice)
-*Behavior: Random with basic sanity checks.*
--   **Logic**:
-    -   Identify all valid moves (unoccupied vertices).
-    -   Filter out moves that are "suicidal" (placing a puck that can be immediately removed by the opponent), unless no other moves exist.
-    -   Pick a random move from the remaining set.
--   **Goal**: Be unpredictable but not completely incompetent.
+Easy samples placements and sometimes finishes a nearby tile. Medium uses immediate captures, blocks and neighborhood scores. Hard checks multi-tile loops, steals and defensive replies, then compares candidate moves using rollouts. The eight installed entrants retain their own searches in [the bots directory](src/game/bots/).
 
-### Level 2: Medium (The Tactician)
-*Behavior: Greedy and Opportunistic.*
--   **Logic**:
-    -   **Priority 1 (Capture)**: If a move results in capturing a land (completing a face), take it immediately.
-    -   **Priority 2 (Steal)**: If an opponent has a vulnerable puck, remove it.
-    -   **Priority 3 (Expand)**: Choose a move that is adjacent to currently owned vertices or land.
-    -   **Priority 4 (Block)**: If an opponent is 1 move away from capturing a land, take that spot.
-    -   **Fallback**: Random valid move.
--   **Goal**: Punish mistakes and expand territory efficiently.
+## Fairness and testing
 
-### Level 3: Hard (The Strategist)
-*Behavior: Forward-thinking and Aggressive.*
--   **Logic**:
-    -   **Minimax / Lookahead**: Simulate 1-2 turns ahead (Depth 2).
-        -   *Note: Due to the high branching factor (many vertices), we may need to limit the search space to "relevant" vertices (those near existing activity).*
-    -   **Evaluation Function**:
-        -   `Score = (My Land * 100) + (My Pucks * 10) + (My Connected Components * -5) - (Opponent Land * 100) ...`
-    -   **Strategic Goals**:
-        -   **Connectivity**: Prioritize moves that connect separate groups of pucks to form a defensible network.
-        -   **Trapping**: Place pucks that force the opponent to respond, controlling the flow of the game.
-        -   **Sacrifice**: Occasionally sacrifice a puck if it leads to a double capture next turn.
--   **Goal**: Dominate the board through superior positioning and long-term planning.
+Each strategy receives copied ownership, player and sighting data, separate immutable board topology and the same validation rules. Seat random streams are separate from the game's rewards and submarine movement. Hidden positions and surfacing timers stay in [World.js](src/game/World.js). The decision budget is a performance target. Modules run as trusted JavaScript in the game process, so review new modules before installation.
 
-## Technical Implementation Plan
-
-1.  **Data Structures**:
-    -   Pre-calculate `Vertex -> Neighbor Vertices` and `Vertex -> Parent Faces` maps for O(1) lookups.
-2.  **Simulation Engine**:
-    -   Create a lightweight `GameState` clone function to simulate moves without affecting the actual render.
-3.  **Optimization**:
-    -   Use a "dirty rect" approach: only re-evaluate areas of the board where changes occurred.
-    -   Limit Hard AI thinking time (e.g., max 2 seconds) using iterative deepening or time-boxed search.
+Run `npm test -- --run` and use `npm run sim -- --players=hard,medium --games=2 --seed=42` for recorded matches. Review public sightings, captures, launches, score changes and any illegal choices in `logs/v2.0.0/`. Separate turn-limit results from games that reached a normal ending.

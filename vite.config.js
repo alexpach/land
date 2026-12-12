@@ -2,7 +2,9 @@ import { defineConfig } from 'vite';
 import fs from 'fs';
 import path from 'path';
 
-const LOGS_DIR = path.join(__dirname, 'logs');
+import { version } from './package.json';
+
+const LOGS_DIR = path.join(__dirname, 'logs', 'v' + version);
 
 function ensureLogsDir() {
     if (!fs.existsSync(LOGS_DIR)) {

@@ -14,18 +14,16 @@ import {
 } from './game/StrategyRegistry.js';
 import {
     formatTileCoord,
-    formatVertexCoord,
     isPuckProtected as engineIsPuckProtected,
     computeEnclosedCaptures,
     getPlayerValidMoves,
-    evaluateGameEnd,
-    rollMysteryBoxReward,
-    computeBlastArea,
-    pickRandomTorpedoTarget,
-    evaluateBestNukeTarget,
     applyMovePenalty,
     resolveTurnMaxMoves
 } from './game/GameEngine.js';
+import { createSeededRng } from './game/Random.js';
+import { createWorld, advanceFleet, claimTile, canLaunch, legalStrike, resolveStrike,
+    winningScore, worldEnd, periscopes } from './game/World.js';
+import { buildLandscape, animateLaunch } from './ui/Landscape.js';
 import { OrteliusMapView } from './ui/OrteliusMapView.js';
 import { LogDrawer } from './ui/LogDrawer.js';
 import { AIMoveTrail3D } from './ui/AIMoveTrail3D.js';
@@ -43,15 +41,15 @@ const gameLogger = new GameLogger();
 const SPEED_PROFILES = {
     normal: {
         startupDelay: 2500, turnBannerDelay: 1200, aiThinkDelay: 100, aiRotateDelay: 500, aiPostMoveDelay: 200, bombDelay: 5000,
-        torpedoAnnounceDelay: 1300, torpedoTravelDelay: 2000, torpedoImpactDelay: 1200
+        torpedoTravelDelay: 2000, torpedoImpactDelay: 1200
     },
     fast: {
         startupDelay: 200, turnBannerDelay: 150, aiThinkDelay: 15, aiRotateDelay: 90, aiPostMoveDelay: 25, bombDelay: 350,
-        torpedoAnnounceDelay: 180, torpedoTravelDelay: 280, torpedoImpactDelay: 150
+        torpedoTravelDelay: 280, torpedoImpactDelay: 150
     },
     turbo: {
         startupDelay: 20, turnBannerDelay: 20, aiThinkDelay: 0, aiRotateDelay: 0, aiPostMoveDelay: 0, bombDelay: 40,
-        torpedoAnnounceDelay: 0, torpedoTravelDelay: 0, torpedoImpactDelay: 0
+        torpedoTravelDelay: 0, torpedoImpactDelay: 0
     }
 };
 
@@ -101,6 +99,24 @@ const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 const selectedVertices = new Set();
 let gameState;
+let world;
+let landscape;
+
+function redrawLandscape() {
+    landscape?.dispose();
+    landscape = buildLandscape(world);
+    gameGroup.add(landscape.root);
+    const { vertices, edgeList, edgeToFaces } = world.connectivity;
+    const grid = window.gridMesh.geometry;
+    let index = 0;
+    for (const [a, b] of edgeList) {
+        const [f, g] = edgeToFaces[Math.min(a, b) + '_' + Math.max(a, b)];
+        if (faceOwners.has(f) && faceOwners.get(f) === faceOwners.get(g)) continue;
+        for (const v of [vertices[a], vertices[b]]) grid.attributes.position.setXYZ(index++, v.x, v.y, v.z);
+    }
+    grid.setDrawRange(0, index);
+    grid.attributes.position.needsUpdate = true;
+}
 let vertexOwners;
 let faceOwners;
 const audioController = new AudioController();
@@ -147,7 +163,6 @@ function createGeometry() {
     selectedVertices.clear();
     vertexOwners = new Map();
     faceOwners = new Map();
-    updateTurnUI();
 
     const detail = mapSizes[params.mapSize];
 
@@ -292,6 +307,9 @@ function createGeometry() {
 
     // Create Mystery Boxes on Pentagons
     createMysteryBoxes();
+    world = createWorld({ connectivity, vertexOwners, faceOwners, mysteryBoxData,
+        players: gameState.players, scores: gameState.scores, log: (...args) => gameLogger.log(...args) });
+    redrawLandscape();
 }
 
 let mysteryBoxMesh;
@@ -446,26 +464,24 @@ function createMysteryBoxes() {
     gameGroup.add(mysteryBoxMesh);
 }
 
-// Interaction Handler
-// Interaction Handler
-let isDragging = false;
-let startCameraPos = new THREE.Vector3();
-const dragAngleThreshold = 10; // degrees
-
-function onMouseDown(event) {
-    isDragging = false;
-    startCameraPos.copy(camera.position);
-}
-
-function onMouseUp(event) {
-    const angle = startCameraPos.angleTo(camera.position) * (180 / Math.PI);
-
-    if (angle > dragAngleThreshold) {
-        isDragging = true;
-    } else {
-        isDragging = false;
-    }
-}
+// Handle each mouse or touch gesture once, leaving orbit and pinch to TrackballControls.
+let press = null;
+const canvas = renderer.domElement;
+canvas.addEventListener('pointerdown', e => {
+    press = e.isPrimary && e.button === 0 && canInteract()
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+});
+canvas.addEventListener('pointercancel', () => { press = null; });
+canvas.addEventListener('pointermove', e => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7) press = null;
+    if (e.pointerType === 'mouse') onMouseMove(e);
+});
+canvas.addEventListener('pointerup', e => {
+    if (!press || e.pointerId !== press.id) return;
+    const distance = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    press = null;
+    if (distance <= 7 && canInteract()) onMouseClick(e);
+});
 
 function getFaceCentroid(connectivity, faceIdx) {
     const face = connectivity.faces[faceIdx];
@@ -483,44 +499,45 @@ function getClickedFaceIndex3D() {
     const intersects = raycaster.intersectObject(goldbergMesh);
     if (intersects.length === 0) return -1;
 
-    const point = intersects[0].point.clone();
-    goldbergMesh.worldToLocal(point);
+    const offset = intersects[0].faceIndex * 3;
+    return goldbergMesh.geometry.userData.connectivity.faces.findIndex(({ bufferRange: range }) =>
+        offset >= range.start && offset < range.start + range.count);
+}
 
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    let bestFace = -1;
-    let minDist = Infinity;
-    for (let i = 0; i < connectivity.faces.length; i++) {
-        const d = point.distanceToSquared(getFaceCentroid(connectivity, i));
-        if (d < minDist) {
-            minDist = d;
-            bestFace = i;
-        }
+function canInteract() {
+    return gameState && !gameState.isGameOver && !gameState.isInputLocked &&
+        gameState.players[gameState.currentPlayerIndex].type === 'human';
+}
+
+function selectTile(f) {
+    if (!canInteract() || f < 0) return;
+    if (gameState.armed?.type === 'nuke') {
+        executeStrike({ ...gameState.armed, target: f });
+    } else if (!gameState.armed && world.silos.has(f) && faceOwners.get(f) === gameState.currentPlayerIndex) {
+        arm({ type: 'nuke', source: f });
     }
-    return bestFace;
+}
+
+function selectVertex(v) {
+    if (!canInteract()) return;
+    if (gameState.armed?.type === 'torpedo') executeStrike({ type: 'torpedo', target: v });
+    else if (!gameState.armed) toggleVertexSelection(v);
 }
 
 function onMouseClick(event) {
-    if (isDragging) return;
-    if (orteliusMap && orteliusMap.visible) return;
-    if (event.target && event.target.closest && (event.target.closest('#controls-ui') || event.target.closest('#game-log-panel') || event.target.closest('#setup-screen') || event.target.closest('#menu-btn'))) {
-        return;
-    }
-
-    if (gameState && gameState.pendingNukePlayerId !== null) {
-        const currentPlayer = gameState.players[gameState.currentPlayerIndex];
-        if (currentPlayer && currentPlayer.type === 'human') {
-            const targetFace = getClickedFaceIndex3D();
-            if (targetFace !== -1) {
-                executeNukeStrike(targetFace);
-            }
+    onMouseMove(event);
+    // A raised hatch can project past its own tile near the horizon.
+    if (!gameState.armed && landscape.doors.size) {
+        const surface = raycaster.intersectObject(goldbergMesh)[0]?.distance ?? Infinity;
+        for (const [f, doors] of landscape.doors) {
+            if (faceOwners.get(f) !== gameState.currentPlayerIndex) continue;
+            const hit = raycaster.intersectObject(doors[0].parent, true)[0];
+            if (hit && hit.distance < surface) return selectTile(f);
         }
-        return;
     }
-
-    // Use hoveredVertex directly!
-    if (hoveredVertex !== null) {
-        toggleVertexSelection(hoveredVertex);
-    }
+    if (gameState.armed?.type === 'nuke') selectTile(getClickedFaceIndex3D());
+    else if (hoveredVertex !== null) selectVertex(hoveredVertex);
+    else if (!gameState.armed) selectTile(getClickedFaceIndex3D());
 }
 
 function onMouseMove(event) {
@@ -529,89 +546,16 @@ function onMouseMove(event) {
     mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
     mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
 
-    if (gameState && gameState.pendingNukePlayerId !== null) {
-        renderer.domElement.style.cursor = 'crosshair';
-        return;
-    }
-    renderer.domElement.style.cursor = 'default';
-
     updateHover();
+    renderer.domElement.style.cursor = gameState?.armed ? 'crosshair' : 'default';
 }
-
-window.addEventListener('mousedown', onMouseDown);
-window.addEventListener('mouseup', onMouseUp);
-window.addEventListener('click', onMouseClick);
-window.addEventListener('mousemove', onMouseMove);
-
-// Touch Support
-function onTouchStart(event) {
-    if (event.touches.length > 1) return; // Ignore multi-touch (pinch zoom handled by controls?)
-
-    onInteractionStart();
-    isDragging = false;
-    startCameraPos.copy(camera.position);
-
-    // Update mouse for raycaster
-    const touch = event.touches[0];
-    mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
-
-    updateHover();
-}
-
-function onTouchMove(event) {
-    if (event.touches.length > 1) return;
-
-    const touch = event.touches[0];
-    mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
-
-    // Optional: Update hover while dragging? 
-    // Usually better to only update on tap for performance/clarity on mobile
-}
-
-function onTouchEnd(event) {
-    // Calculate drag distance/angle
-    const angle = startCameraPos.angleTo(camera.position) * (180 / Math.PI);
-
-    if (angle > dragAngleThreshold) {
-        isDragging = true;
-    } else {
-        isDragging = false;
-        // It was a tap!
-        // We need to re-run raycast because 'hoveredVertex' might be stale if we didn't update during move
-        // Or just rely on the last touchstart position.
-
-        if (orteliusMap && orteliusMap.visible) return;
-        if (gameState && gameState.pendingNukePlayerId !== null) {
-            const currentPlayer = gameState.players[gameState.currentPlayerIndex];
-            if (currentPlayer && currentPlayer.type === 'human') {
-                const targetFace = getClickedFaceIndex3D();
-                if (targetFace !== -1) {
-                    executeNukeStrike(targetFace);
-                }
-            }
-            return;
-        }
-        // Let's force an update
-        updateHover();
-        if (hoveredVertex !== null) {
-            toggleVertexSelection(hoveredVertex);
-        }
-    }
-}
-
-window.addEventListener('touchstart', onTouchStart, { passive: false });
-window.addEventListener('touchmove', onTouchMove, { passive: false });
-window.addEventListener('touchend', onTouchEnd);
 
 function toggleVertexSelection(index, isFromAI = false) {
     if (!gameState || gameState.isGameOver) return;
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
     if (!currentPlayer) return;
 
-    // Prevent normal puck clicks while awaiting a NUKE target
-    if (gameState.pendingNukePlayerId !== null) return;
+    if (gameState.armed) return;
 
     // Human input is strictly blocked while input is locked OR during any AI turn
     if (!isFromAI && (gameState.isInputLocked || currentPlayer.type === 'ai')) return;
@@ -735,12 +679,6 @@ function toggleVertexSelection(index, isFromAI = false) {
 
     if (gameState.isGameOver) return;
 
-    // If a human unlocked a NUKE or a Torpedo sequence is in flight, wait until it resolves
-    if (gameState.pendingNukePlayerId !== null || gameState.pendingTorpedoes > 0) {
-        updateTurnUI();
-        return;
-    }
-
     if (gameState.movesInTurn >= gameState.maxMovesPerTurn) {
         if (gameState.animationDelay > 0) {
             gameState.isInputLocked = true; // Lock input immediately
@@ -764,15 +702,7 @@ function handleNoMovesForPlayer(player) {
     showTurnBanner(`${player.name} has no more moves!`, new THREE.Color(0xff7744));
     updateTurnUI();
 
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const endCheck = evaluateGameEnd(
-        connectivity,
-        vertexOwners,
-        faceOwners,
-        gameState.scores,
-        gameState.players.length,
-        gameState.consecutiveNoMoveTurns
-    );
+    const endCheck = worldEnd(world, gameState.consecutiveNoMoveTurns);
 
     if (endCheck.isGameOver) {
         setTimeout(() => {
@@ -796,9 +726,9 @@ function switchTurn() {
 
     // Lock Input
     gameState.isInputLocked = true;
-    gameState.pendingNukePlayerId = null;
+    gameState.armed = null;
     gameState.noMovesNotice = '';
-    updateNukeBanner();
+    updateTargetBanner();
 
     // Reset moves & advance to next player
     gameState.movesInTurn = 0;
@@ -816,12 +746,15 @@ function switchTurn() {
     // Log Turn Switch
     gameLogger.incrementTurn();
     gameLogger.log(currentPlayer, 'TURN_START', null, turnBudget.appliedPenalty > 0 ? { penaltyApplied: -turnBudget.appliedPenalty } : {});
-    updateLogUI();
 
     const connectivity = goldbergMesh.geometry.userData.connectivity;
     const valid = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, currentPlayer.id);
 
-    if (!valid.hasAnyMove) {
+    const hadScopes = periscopes(world).size > 0;
+    advanceFleet(world);
+    if (hadScopes || periscopes(world).size) redrawLandscape();
+    updateLogUI();
+    if (!valid.hasAnyMove && !canLaunch(world, currentPlayer.id)) {
         handleNoMovesForPlayer(currentPlayer);
         return;
     }
@@ -859,48 +792,20 @@ async function handleAITurn(player) {
     // Use while loop to check dynamic maxMovesPerTurn (e.g., from bonus moves)
     const connectivity = goldbergMesh.geometry.userData.connectivity;
 
-    // If AI has a saved Nuke and a worthwhile enemy target exists, fire it!
-    if (player.nukes > 0 && !gameState.isGameOver) {
-        const evalNuke = evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, player.id);
-        if (evalNuke.worthFiring && evalNuke.faceIdx !== -1) {
-            const firstV = connectivity.faces[evalNuke.faceIdx].indices[0];
-            if (firstV !== undefined) rotateToVertex(firstV);
-            const nukeDelay = Math.max(40, getSpeedProfile().aiRotateDelay);
-            await new Promise(r => setTimeout(r, nukeDelay));
-            if (!gameState || gameState.isGameOver) return;
-            gameState.pendingNukePlayerId = player.id;
-            executeNukeStrike(evalNuke.faceIdx, true);
-            const postNukeDelay = Math.max(40, getSpeedProfile().aiPostMoveDelay);
-            await new Promise(r => setTimeout(r, postNukeDelay));
-        }
-    }
-
-    let safetyCounter = 0;
-    while (gameState && !gameState.isGameOver && gameState.movesInTurn < gameState.maxMovesPerTurn) {
-        safetyCounter++;
-        if (safetyCounter > 25) {
-            console.warn("AI Loop Safety Break!");
-            switchTurn(); // Force turn end
-            break;
-        }
-
-        // Wait if an AI nuke or torpedo animation is in progress
-        if (gameState.pendingNukePlayerId !== null || gameState.pendingTorpedoes > 0) {
-            await new Promise(r => setTimeout(r, 80));
-            continue;
-        }
-
+    const match = gameState;
+    while (gameState === match && !match.isGameOver && match.currentPlayerIndex === player.id &&
+        match.movesInTurn < match.maxMovesPerTurn) {
         const timing = getSpeedProfile();
         if (timing.aiThinkDelay > 0) {
             await new Promise(r => setTimeout(r, timing.aiThinkDelay));
         }
 
-        if (!gameState || gameState.isGameOver) return; // Game might have ended
+        if (match !== gameState || match.isGameOver) return;
         if (gameState.currentPlayerIndex !== player.id) return; // Turn might have ended forcefully
 
         const movesRemaining = gameState.maxMovesPerTurn - gameState.movesInTurn;
         const targetIndex = chooseStrategyMove(player.difficulty, {
-            connectivity,
+            connectivity, world, rng: gameState.botRngs[player.id],
             vertexOwners,
             faceOwners,
             mysteryBoxData,
@@ -911,6 +816,10 @@ async function handleAITurn(player) {
             scores: gameState.scores
         });
 
+        if (typeof targetIndex === 'object') {
+            await executeStrike(targetIndex, true);
+            continue;
+        }
         if (targetIndex !== -1) {
             rotateToVertex(targetIndex); // Focus camera on move
 
@@ -919,7 +828,7 @@ async function handleAITurn(player) {
             if (moveTiming.aiRotateDelay > 0) {
                 await new Promise(r => setTimeout(r, moveTiming.aiRotateDelay));
             }
-            if (!gameState || gameState.isGameOver) return;
+            if (match !== gameState || match.isGameOver) return;
 
             toggleVertexSelection(targetIndex, true);
             if (orteliusMap && orteliusMap.visible) orteliusMap.render();
@@ -1056,81 +965,35 @@ function captureTerritory(playerId) {
     const meshColors = goldbergMesh.geometry.attributes.color;
     const playerColor = gameState.players[playerId].color;
 
-    const sim = computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, playerId);
-    const winThreshold = Math.floor(faces.length / gameState.players.length) + 1;
-    const components = sim.capturedComponents && sim.capturedComponents.length > 0
-        ? sim.capturedComponents
-        : (sim.capturedFaces.length > 0 ? [sim.capturedFaces] : []);
-
-    for (const compFaces of components) {
-        if (gameState.isGameOver) break;
-
-        for (const faceIdx of compFaces) {
-            if (gameState.isGameOver) break;
-
-            const currentOwner = faceOwners.get(faceIdx);
-            if (currentOwner !== playerId) {
-                if (currentOwner !== undefined) {
-                    gameState.scores[currentOwner]--;
-                }
-                gameState.scores[playerId]++;
-                faceOwners.set(faceIdx, playerId);
-
-                const face = faces[faceIdx];
-                const range = face.bufferRange;
-                for (let k = 0; k < range.count; k++) {
-                    meshColors.setXYZ(range.start + k, playerColor.r, playerColor.g, playerColor.b);
-                }
-
-                face.indices.forEach(vIdx => {
-                    const vOwner = vertexOwners.get(vIdx);
-                    if (vOwner !== playerId) {
-                        vertexOwners.set(vIdx, playerId);
-                        setPointColor(vIdx, playerColor.r, playerColor.g, playerColor.b);
-                        setPuckScale(vIdx, 1);
-                    }
-                });
-
-                gameLogger.log(gameState.players[playerId], 'CAPTURE_LAND', null, {
-                    tileId: faceIdx,
-                    coord: formatTileCoord(connectivity, faceIdx),
-                    vertexCount: face.indices.length,
-                    type: face.type
-                });
-                updateLogUI();
-
-                // Check Mystery Box (AFTER capturing vertices, so Bomb can remove them if triggered)
-                if (face.type === 'pentagon' && mysteryBoxData.has(faceIdx)) {
-                    const instanceId = mysteryBoxData.get(faceIdx);
-                    if (instanceId !== false) {
-                        mysteryBoxData.set(faceIdx, false);
-                        openMysteryBox(playerId, faceIdx, instanceId);
-                    }
-                }
+    const sim = computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, playerId, world.fallout);
+    for (const component of sim.capturedComponents) {
+        for (const f of component) {
+            const result = claimTile(world, playerId, f);
+            if (!result) continue;
+            const { bufferRange: range, indices } = faces[f];
+            for (let k = 0; k < range.count; k++) {
+                meshColors.setXYZ(range.start + k, playerColor.r, playerColor.g, playerColor.b);
             }
+            for (const v of indices) {
+                setPointColor(v, playerColor.r, playerColor.g, playerColor.b);
+                setPuckScale(v, 1);
+            }
+            if (result.caught) {
+                showFloatingText('+1 TORPEDO', '#64edff', getFaceCentroid(connectivity, f));
+                showTurnBanner('SUBMARINE CAUGHT!', playerColor);
+            }
+            if (result.reward) openMysteryBox(playerId, f, result);
         }
-
-        // Stop immediately on majority win so closing the winning tile doesn't sweep the back hemisphere
-        if (gameState.scores[playerId] >= winThreshold) {
-            break;
-        }
+        if (gameState.scores[playerId] >= winningScore(world)) break;
     }
-
-    meshColors.needsUpdate = true;
-    vertexInstancedMesh.instanceColor.needsUpdate = true;
-
-    const endCheck = evaluateGameEnd(
-        connectivity,
-        vertexOwners,
-        faceOwners,
-        gameState.scores,
-        gameState.players.length,
-        gameState.consecutiveNoMoveTurns || 0
-    );
-    if (endCheck.isGameOver) {
-        gameOver(endCheck.winnerId, endCheck.tiePlayers);
+    if (sim.capturedFaces.length) {
+        redrawLandscape();
+        meshColors.needsUpdate = true;
+        vertexInstancedMesh.instanceColor.needsUpdate = true;
+        updateLogUI();
     }
-
+    const end = worldEnd(world);
+    if (end.isGameOver) gameOver(end.winnerId, end.tiePlayers);
     updateTurnUI();
 }
 
@@ -1232,7 +1095,7 @@ function gameOver(winnerId, tiePlayers = []) {
     gameLogger.log(null, 'GAME_OVER', null, {
         winner: winnerId,
         ties: tiePlayers,
-        scores: gameState.scores
+        scores: gameState.scores, winThreshold: winningScore(world), fallout: [...world.fallout]
     });
     updateLogUI();
 }
@@ -1251,57 +1114,42 @@ function resetFaceColorToDefault(connectivity, faceIdx) {
     }
 }
 
-function detonateTile(targetFaceIdx, actorPlayerId, actionType = 'BOMB_TRIGGERED') {
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const actor = gameState.players[actorPlayerId];
-    const blast = computeBlastArea(connectivity, targetFaceIdx, vertexOwners, faceOwners);
-
-    // 1. Remove pucks on the blasted tile
-    for (const vIdx of blast.removedVertices) {
-        vertexOwners.delete(vIdx);
-        if (aiMoveTrail) aiMoveTrail.removeMove(vIdx);
-        createFlyingPuck(vIdx, connectivity.vertices[vIdx]);
-        setPuckScale(vIdx, 0);
-        setPointColor(vIdx, 0.533, 0.533, 0.533);
+function showDamage(damage, target, type) {
+    const { connectivity } = world;
+    for (const v of damage.removedVertices) {
+        gameState.pucksPlacedInTurn.delete(v);
+        aiMoveTrail?.removeMove(v);
+        createFlyingPuck(v, connectivity.vertices[v]);
+        setPuckScale(v, 0);
+        setPointColor(v, .533, .533, .533);
     }
     vertexInstancedMesh.instanceColor.needsUpdate = true;
-
-    // 2. Unclaim affected faces & adjust scores
-    for (const { faceIdx, prevOwner } of blast.unclaimedFaces) {
-        faceOwners.delete(faceIdx);
-        if (gameState.scores[prevOwner] > 0) {
-            gameState.scores[prevOwner]--;
-        }
-        resetFaceColorToDefault(connectivity, faceIdx);
-    }
+    for (const { faceIdx } of damage.unclaimedFaces) resetFaceColorToDefault(connectivity, faceIdx);
     goldbergMesh.geometry.attributes.color.needsUpdate = true;
+    if (type === 'torpedo') {
+        const pos = connectivity.vertices[target];
+        createTorpedoSplash(pos);
+        orteliusMap.addRipple(pos, '#00eeff', 1200);
+        showFloatingText('TORPEDO HIT!', '#00eeff', pos);
+    } else {
+        const pos = getFaceCentroid(connectivity, target);
+        const isNuke = type === 'nuke';
+        createMushroomCloud(pos, isNuke);
+        orteliusMap.addRipple(pos, isNuke ? '#ff00ff' : '#ff3322', 2000);
+        showFloatingText(isNuke ? 'FALLOUT' : 'BOMB!', '#ff8866', pos);
+    }
+}
 
-    // 3. Explosion FX on 3D Globe + 2D Ortelius Map
-    const centroid = getFaceCentroid(connectivity, targetFaceIdx);
-    const isNuke = actionType === 'NUKE_STRIKE';
-    createMushroomCloud(centroid, isNuke);
-    if (orteliusMap) orteliusMap.addRipple(centroid, isNuke ? '#ff00ff' : '#ff3322', isNuke ? 2600 : 2000);
-
-    const tileCoord = formatTileCoord(connectivity, targetFaceIdx);
-    const label = isNuke ? `NUKE ${tileCoord}!` : 'BOMB!';
-    showFloatingText(label, isNuke ? '#FF00FF' : '#FF2222', centroid);
-
-    gameState.animationDelay = Math.max(gameState.animationDelay, getSpeedProfile().bombDelay);
-
-    gameLogger.log(actor, actionType, targetFaceIdx, {
-        coord: tileCoord,
-        destroyedTiles: blast.unclaimedFaces.length,
-        destroyedPucks: blast.removedVertices.length
-    });
-    updateLogUI();
+function arm(action) {
+    gameState.armed = action;
+    updateHover();
+    updateTargetBanner();
     updateTurnUI();
 }
 
-function updateNukeBanner() {
+function updateTargetBanner() {
     let banner = document.getElementById('nuke-target-banner');
-    const isTargeting = gameState && !gameState.isGameOver && gameState.pendingNukePlayerId !== null;
-    const activePlayer = isTargeting ? gameState.players[gameState.pendingNukePlayerId] : null;
-    const showForHuman = isTargeting && activePlayer && activePlayer.type === 'human';
+    const showForHuman = canInteract() && gameState.armed;
 
     if (!showForHuman) {
         if (banner) banner.style.display = 'none';
@@ -1330,53 +1178,74 @@ function updateNukeBanner() {
         document.body.appendChild(banner);
     }
 
-    banner.innerText = 'NUKE ARMED! Click any tile to strike (ESC to cancel)';
+    banner.innerText = gameState.armed.type === 'nuke'
+        ? 'SILO ' + formatTileCoord(world.connectivity, gameState.armed.source) + ' • Select a tile'
+        : 'TORPEDO • Select a puck';
     banner.style.display = 'block';
-    if (orteliusMap && orteliusMap.visible) orteliusMap.render();
 }
 
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && gameState && gameState.pendingNukePlayerId !== null) {
-        const cur = gameState.players[gameState.currentPlayerIndex];
-        if (cur && cur.type === 'human') {
-            gameState.pendingNukePlayerId = null;
-            updateNukeBanner();
-            updateTurnUI();
-        }
-    }
+window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && canInteract() && gameState.armed) arm(null);
 });
 
-function executeNukeStrike(targetFaceIdx, isFromAI = false) {
-    if (!gameState || gameState.isGameOver || gameState.pendingNukePlayerId === null) return;
-
-    const actorId = gameState.pendingNukePlayerId;
-    const actor = gameState.players[actorId];
-    if (!actor) return;
-    if (!isFromAI && actor.type === 'ai') return;
-    if (isFromAI && actor.type !== 'ai') return;
-    gameState.pendingNukePlayerId = null;
-    updateNukeBanner();
-
-    if (!actor.nukes || actor.nukes <= 0) return;
-    actor.nukes--;
-
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const firstV = connectivity.faces[targetFaceIdx].indices[0];
-    if (firstV !== undefined) rotateToVertex(firstV);
-
-    detonateTile(targetFaceIdx, actorId, 'NUKE_STRIKE');
-    showTurnBanner(
-        `${actor.name} NUKED ${formatTileCoord(connectivity, targetFaceIdx)}!`,
-        new THREE.Color(0xff44ff)
-    );
-
-    // Resume turn end if moves are already exhausted
-    if (!gameState.isGameOver && gameState.movesInTurn >= gameState.maxMovesPerTurn) {
-        gameState.isInputLocked = true;
-        setTimeout(() => {
-            if (gameState && !gameState.isGameOver) switchTurn();
-        }, Math.max(250, getSpeedProfile().bombDelay * 0.5));
+async function executeStrike(move, fromAI = false) {
+    const match = gameState;
+    const id = match.currentPlayerIndex;
+    const actor = match.players[id];
+    if ((!fromAI && !canInteract()) || !legalStrike(world, id, move)) return;
+    match.isInputLocked = true;
+    arm(null);
+    match.consecutiveNoMoveTurns = 0;
+    const timing = getSpeedProfile();
+    const { connectivity } = world;
+    const { source, target, type } = move;
+    const nuke = type === 'nuke';
+    const destination = nuke ? getFaceCentroid(connectivity, target) : connectivity.vertices[target];
+    const origin = nuke ? getFaceCentroid(connectivity, source)
+        : connectivity.vertices[actor.lastPuckIndex] ?? connectivity.vertices[0];
+    const duration = timing.torpedoTravelDelay * (nuke ? 1.65 : 1);
+    showTurnBanner(nuke ? 'SILO OPENING' : 'TORPEDO!', actor.color);
+    if (nuke) {
+        onInteractionStart();
+        match.launchSource = source;
+        const side = new THREE.Vector3().crossVectors(origin, destination);
+        if (side.lengthSq() < .000001) side.crossVectors(origin, new THREE.Vector3(1, 0, 0));
+        side.normalize();
+        if (duration) orteliusMap.addFlight(origin, destination, duration, true);
+        await animateLaunch(gameGroup, landscape.doors.get(source), origin, destination,
+            goldbergMesh.geometry.parameters.radius, currentNodeRadius * 10, duration, (position, progress) => {
+                const tilt = .36 + .85 * Math.sin(Math.PI * progress);
+                const direction = position.clone().normalize().addScaledVector(side, tilt)
+                    .applyQuaternion(gameGroup.quaternion).normalize();
+                const distance = Math.max(camera.position.length(), 5.4);
+                const current = camera.position.clone().normalize();
+                const rotation = new THREE.Quaternion().setFromUnitVectors(current, direction);
+                rotation.slerp(new THREE.Quaternion(), progress < .2 ? .82 : .87);
+                camera.position.copy(current.applyQuaternion(rotation)).multiplyScalar(distance);
+                camera.lookAt(0, 0, 0);
+            });
+    } else {
+        rotateToVertex(target);
+        if (duration) orteliusMap.addFlight(origin, destination, duration);
+        await new Promise(done => createTorpedoTravel(origin, destination, duration, done));
     }
+    if (match !== gameState || match.isGameOver) return;
+    match.launchSource = null;
+    const damage = resolveStrike(world, id, move);
+    if (Number.isInteger(damage.instanceId)) hidePresent(damage.instanceId);
+    showDamage(damage, target, type);
+    redrawLandscape();
+    updateLogUI();
+    updateTurnUI();
+    const end = worldEnd(world);
+    if (end.isGameOver) {
+        gameOver(end.winnerId, end.tiePlayers);
+        return;
+    }
+    await new Promise(done => setTimeout(done, timing.torpedoImpactDelay));
+    if (match !== gameState || match.isGameOver) return;
+    match.isInputLocked = fromAI;
+    updateTurnUI();
 }
 
 function createTorpedoTravel(originPos, targetPos, durationMs, onImpact) {
@@ -1499,142 +1368,6 @@ function createTorpedoTravel(originPos, targetPos, durationMs, onImpact) {
     animateTravel();
 }
 
-function launchTorpedo(playerId, originPos) {
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const actor = gameState.players[playerId];
-    const timing = getSpeedProfile();
-
-    // Quick eligibility check before starting announcement
-    const previewTarget = pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, playerId);
-    if (!previewTarget) {
-        gameState.maxMovesPerTurn += 1;
-        showFloatingText('+1 MOVE!', '#00FF00', originPos);
-        gameLogger.log(actor, 'MYSTERY_BOX', null, { result: 'BONUS', message: '+1 MOVE!' });
-        updateLogUI();
-        updateTurnUI();
-        return;
-    }
-
-    // Pause input & turn switching while the 3-stage torpedo sequence plays out
-    gameState.pendingTorpedoes = (gameState.pendingTorpedoes || 0) + 1;
-    gameState.isInputLocked = true;
-    const staggerMs = (gameState.pendingTorpedoes - 1) * (timing.torpedoAnnounceDelay + 400);
-
-    // STAGE 1: Announce that the player got a Torpedo!
-    showFloatingText('TORPEDO!', '#00EEFF', originPos);
-    showTurnBanner(`${actor.name} GOT A TORPEDO! Launching...`, new THREE.Color(0x00eeff));
-    if (orteliusMap && originPos) orteliusMap.addRipple(originPos, '#00eeff', 1400);
-
-    const finishTorpedo = () => {
-        if (!gameState) return;
-        gameState.pendingTorpedoes = Math.max(0, (gameState.pendingTorpedoes || 1) - 1);
-        if (gameState.isGameOver) return;
-
-        if (gameState.pendingTorpedoes === 0) {
-            if (gameState.movesInTurn >= gameState.maxMovesPerTurn) {
-                switchTurn();
-            } else {
-                const active = gameState.players[gameState.currentPlayerIndex];
-                if (active && active.type === 'human') {
-                    gameState.isInputLocked = false;
-                }
-                updateTurnUI();
-            }
-        }
-    };
-
-    const runLaunchAndTravel = () => {
-        if (!gameState || gameState.isGameOver) {
-            finishTorpedo();
-            return;
-        }
-
-        // Pick random opponent puck right as torpedo launches (handles back-to-back torpedoes cleanly)
-        const target = pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, playerId);
-        if (!target) {
-            finishTorpedo();
-            return;
-        }
-
-        const { vertexIdx, victimId } = target;
-        const victim = gameState.players[victimId];
-        const targetPos = connectivity.vertices[vertexIdx];
-        const vCoord = formatVertexCoord(connectivity, vertexIdx);
-
-        // STAGE 2: Rotate camera to watch the torpedo glide to its random target
-        rotateToVertex(vertexIdx);
-        if (orteliusMap && originPos && targetPos && timing.torpedoTravelDelay > 0) {
-            orteliusMap.addTorpedoTrack(originPos, targetPos, timing.torpedoTravelDelay);
-        }
-
-        const executeImpact = () => {
-            if (!gameState || gameState.isGameOver) {
-                finishTorpedo();
-                return;
-            }
-
-            // Recompute affected unclaimed faces at exact impact moment
-            const unclaimedFaces = [];
-            if (vertexOwners.get(vertexIdx) === victimId) {
-                vertexOwners.delete(vertexIdx);
-                if (aiMoveTrail) aiMoveTrail.removeMove(vertexIdx);
-                createFlyingPuck(vertexIdx, targetPos);
-                setPuckScale(vertexIdx, 0);
-                setPointColor(vertexIdx, 0.533, 0.533, 0.533);
-                vertexInstancedMesh.instanceColor.needsUpdate = true;
-
-                for (let fIdx = 0; fIdx < connectivity.faces.length; fIdx++) {
-                    if (faceOwners.get(fIdx) === victimId && connectivity.faces[fIdx].indices.includes(vertexIdx)) {
-                        faceOwners.delete(fIdx);
-                        if (gameState.scores[victimId] > 0) {
-                            gameState.scores[victimId]--;
-                        }
-                        resetFaceColorToDefault(connectivity, fIdx);
-                        unclaimedFaces.push(fIdx);
-                    }
-                }
-                if (unclaimedFaces.length > 0) {
-                    goldbergMesh.geometry.attributes.color.needsUpdate = true;
-                }
-            }
-
-            // STAGE 3: Impact splash, ripple, banner, and log
-            createTorpedoSplash(targetPos);
-            if (orteliusMap) orteliusMap.addRipple(targetPos, '#00eeff', 2400);
-
-            showFloatingText(`TORPEDO HIT! ${vCoord}`, '#00EEFF', targetPos);
-            showTurnBanner(
-                `TORPEDO HIT ${victim ? victim.name : `P${victimId + 1}`} at ${vCoord}!`,
-                new THREE.Color(0x00eeff)
-            );
-
-            gameLogger.log(actor, 'TORPEDO_STRIKE', vertexIdx, {
-                victimId,
-                coord: vCoord,
-                unclaimedTiles: unclaimedFaces.length
-            });
-            updateLogUI();
-            updateTurnUI();
-            if (orteliusMap && orteliusMap.visible) orteliusMap.render();
-
-            if (timing.torpedoImpactDelay > 0) {
-                setTimeout(finishTorpedo, timing.torpedoImpactDelay);
-            } else {
-                finishTorpedo();
-            }
-        };
-
-        createTorpedoTravel(originPos, targetPos, timing.torpedoTravelDelay, executeImpact);
-    };
-
-    const announceWait = timing.torpedoAnnounceDelay + staggerMs;
-    if (announceWait > 0) {
-        setTimeout(runLaunchAndTravel, announceWait);
-    } else {
-        runLaunchAndTravel();
-    }
-}
-
 function createTorpedoSplash(position) {
     const normal = position.clone().normalize();
     const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
@@ -1707,30 +1440,21 @@ function createTorpedoSplash(position) {
     animateSplash();
 }
 
-function openMysteryBox(playerId, faceIdx, instanceId) {
+function hidePresent(instanceId) {
     // Hide the box
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     mysteryBoxMesh.setMatrixAt(instanceId, dummy.matrix);
     mysteryBoxMesh.instanceMatrix.needsUpdate = true;
+}
 
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
-    const centroid = getFaceCentroid(connectivity, faceIdx);
+function openMysteryBox(playerId, faceIdx, { instanceId, reward, damage }) {
+    hidePresent(instanceId);
+    const centroid = getFaceCentroid(world.connectivity, faceIdx);
     const currentPlayer = gameState.players[playerId];
-
-    // Check if any opponent has pucks on the board (for Torpedo eligibility)
-    let hasOpponentPucks = false;
-    for (const owner of vertexOwners.values()) {
-        if (owner !== playerId) {
-            hasOpponentPucks = true;
-            break;
-        }
-    }
-
-    const reward = rollMysteryBoxReward({ hasOpponentPucks });
-
-    if (reward.type === 'BOMB') {
-        detonateTile(faceIdx, playerId, 'BOMB_TRIGGERED');
+    if (damage) {
+        showDamage(damage, faceIdx, 'bomb');
+        gameState.animationDelay = getSpeedProfile().bombDelay;
         return;
     }
 
@@ -1754,17 +1478,10 @@ function openMysteryBox(playerId, faceIdx, instanceId) {
             appliedNow: pen.appliedNow,
             carryover: pen.carryover
         });
-    } else if (reward.type === 'TORPEDO') {
-        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: 'TORPEDO', message: reward.message });
-        launchTorpedo(playerId, centroid);
     } else if (reward.type === 'NUKE') {
-        currentPlayer.nukes = (currentPlayer.nukes || 0) + 1;
-        showFloatingText('NUKE SAVED!', reward.color, centroid);
-        showTurnBanner(`${currentPlayer.name} gained a NUKE!`, new THREE.Color(0xff66ff));
-        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, {
-            result: 'NUKE',
-            message: `Saved NUKE (total: ${currentPlayer.nukes})`
-        });
+        showFloatingText(reward.message, reward.color, centroid);
+        showTurnBanner('SILO READY!', currentPlayer.color);
+        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: 'NUKE', message: reward.message });
     }
 
     updateTurnUI();
@@ -1858,7 +1575,7 @@ function createMushroomCloud(position, isNuke = false) {
     gameGroup.add(cloud);
 
     const startTime = Date.now();
-    const duration = isNuke ? 3400 : 2400; // Slower dramatic animation (3.4s Nuke, 2.4s Bomb)
+    const duration = Math.max(100, getSpeedProfile().torpedoImpactDelay * (isNuke ? 2.3 : 2));
 
     function animateCloud() {
         const elapsed = Date.now() - startTime;
@@ -1911,7 +1628,7 @@ function showFloatingText(text, color, position) {
 
     // Update position loop
     const startTime = Date.now();
-    const duration = 2800;
+    const duration = Math.max(200, getSpeedProfile().turnBannerDelay * 1.4);
 
     function updatePos() {
         const elapsed = Date.now() - startTime;
@@ -1921,7 +1638,7 @@ function showFloatingText(text, color, position) {
         }
 
         // Project 3D to 2D
-        const vector = position.clone();
+        const vector = position.clone().applyMatrix4(gameGroup.matrixWorld);
         vector.project(camera);
 
         const x = (vector.x * .5 + .5) * window.innerWidth;
@@ -1965,7 +1682,7 @@ function updateHover() {
 
     // Never show hover preview pucks while input is locked or during an AI's turn
     const activePlayer = gameState ? gameState.players[gameState.currentPlayerIndex] : null;
-    if (gameState && (gameState.isGameOver || gameState.isInputLocked || (activePlayer && activePlayer.type === 'ai'))) {
+    if (gameState && (gameState.armed?.type === 'nuke' || gameState.isGameOver || gameState.isInputLocked || (activePlayer && activePlayer.type === 'ai'))) {
         if (hoveredVertex !== null) {
             if (!vertexOwners.has(hoveredVertex)) setPuckScale(hoveredVertex, 0);
             hoveredVertex = null;
@@ -2000,7 +1717,8 @@ function updateHover() {
             }
         }
 
-        if (closestIdx !== -1 && minDist < 1.0) {
+        const radius = currentNodeRadius * (gameState?.armed ? 3.4 : 4.5);
+        if (closestIdx !== -1 && minDist < radius ** 2 && (!gameState?.armed || vertexOwners.has(closestIdx))) {
             if (hoveredVertex !== closestIdx) {
                 // Un-hover previous
                 if (hoveredVertex !== null && !vertexOwners.has(hoveredVertex)) {
@@ -2084,47 +1802,22 @@ function updateTurnUI() {
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
     if (!currentPlayer) return;
 
-    // Calculate Stats
-    let tilesLeft = 0;
-    if (typeof goldbergMesh !== 'undefined' && goldbergMesh && goldbergMesh.geometry) {
-        const connectivity = goldbergMesh.geometry.userData.connectivity;
-        const faces = connectivity.faces;
-        // Count unowned faces that have at least one empty vertex
-        for (let i = 0; i < faces.length; i++) {
-            if (!faceOwners.has(i)) {
-                // Check if any vertex is free
-                const face = faces[i];
-                let hasFreeVertex = false;
-                for (let j = 0; j < face.indices.length; j++) {
-                    if (!vertexOwners.has(face.indices[j])) {
-                        hasFreeVertex = true;
-                        break;
-                    }
-                }
-                if (hasFreeVertex) {
-                    tilesLeft++;
-                }
-            }
-        }
-    }
-
+    const tilesLeft = world.connectivity.faces.length - faceOwners.size - world.fallout.size;
     const movesLeft = Math.max(0, gameState.maxMovesPerTurn - gameState.movesInTurn);
 
     let scoresHtml = '';
     gameState.players.forEach((p, idx) => {
         if (p) {
-            const nukeTag = p.nukes > 0
-                ? ` <span style="color:#ff66ff; font-size:11px;">[NUKE×${p.nukes}]</span>`
-                : '';
-            scoresHtml += `<div style="color:#${p.color.getHexString()}">${p.name}: ${gameState.scores[idx]}${nukeTag}</div>`;
+            const count = [...world.silos].filter(f => faceOwners.get(f) === idx).length;
+            const silos = count ? ' • SILO ×' + count : '';
+            const torps = p.torpedoes ? ' • TORP ×' + p.torpedoes : '';
+            scoresHtml += `<div style="color:#${p.color.getHexString()}">${p.name}: ${gameState.scores[idx]}<small>${silos}${torps}</small></div>`;
         }
     });
 
-    const extraStatusHtml = gameState.pendingNukePlayerId !== null
-        ? `<div style="margin-top:8px; color:#ff66ff;">NUKE ARMED!</div>`
-        : gameState.noMovesNotice
-            ? `<div style="margin-top:8px; color:#ff7744;">${gameState.noMovesNotice}</div>`
-            : '';
+    const hint = canInteract() && !gameState.armed && [...world.silos].some(f => faceOwners.get(f) === currentPlayer.id)
+        ? 'Click a silo to launch' : '';
+    const extraStatusHtml = `<div style="font-size:11px;color:#ffdb88">${gameState.noMovesNotice || hint}</div>`;
 
     ui.innerHTML = `
         <div>Turn: <span style="color:#${currentPlayer.color.getHexString()}">${currentPlayer.name}</span></div>
@@ -2132,19 +1825,15 @@ function updateTurnUI() {
         <div style="margin-top: 10px; color: #ffcc00;">Tiles left: ${tilesLeft}</div>
         ${extraStatusHtml}
         <br>
-        <div>Scores:</div>
+        <div>Goal: ${winningScore(world)} tiles</div>
         ${scoresHtml}
     `;
 
-    // Show Nuke button whenever the active human player has saved nukes
-    const nukeBtn = document.getElementById('nuke-btn');
-    if (nukeBtn) {
-        const canUseNuke = !gameState.isGameOver && !gameState.isInputLocked && currentPlayer.type === 'human' && (currentPlayer.nukes || 0) > 0;
-        const isArmed = gameState.pendingNukePlayerId === currentPlayer.id;
-        nukeBtn.style.display = (canUseNuke || isArmed) ? 'inline-block' : 'none';
-        nukeBtn.innerText = isArmed ? 'CANCEL NUKE' : `NUKE (${currentPlayer.nukes || 0})`;
-        nukeBtn.style.background = isArmed ? '#990066' : '#550055';
-        nukeBtn.style.borderColor = isArmed ? '#ff88ff' : '#ff44ff';
+    const strike = document.getElementById('strike-btn');
+    if (strike) {
+        strike.style.display = canInteract() && (gameState.armed || (currentPlayer.torpedoes && vertexOwners.size))
+            ? 'inline-block' : 'none';
+        strike.innerText = gameState.armed ? 'CANCEL' : 'TORPEDO (' + currentPlayer.torpedoes + ')';
     }
 
     // Show Pass button for human players on a full board so they can never deadlock
@@ -2152,7 +1841,7 @@ function updateTurnUI() {
     if (passBtn && goldbergMesh && goldbergMesh.geometry) {
         const connectivity = goldbergMesh.geometry.userData.connectivity;
         const boardFull = connectivity && vertexOwners.size === connectivity.vertices.length;
-        const canPass = !gameState.isGameOver && currentPlayer.type === 'human' && boardFull && gameState.pendingNukePlayerId === null;
+        const canPass = canInteract() && boardFull && !gameState.armed;
         passBtn.style.display = canPass ? 'inline-block' : 'none';
     }
 
@@ -2196,26 +1885,15 @@ function createControlsUI(musicUrl) {
     });
     controls.appendChild(logBtn);
 
-    // Saved Nuke arm/cancel button (shown on human player's turn when they hold >= 1 Nuke)
-    const nukeBtn = document.createElement('button');
-    nukeBtn.id = 'nuke-btn';
-    nukeBtn.innerText = 'NUKE (0)';
-    nukeBtn.title = 'Arm a saved Nuke and click any tile to strike (saveable across turns)';
-    nukeBtn.style.display = 'none';
-    nukeBtn.style.color = '#ff88ff';
-    nukeBtn.addEventListener('click', () => {
-        if (!gameState || gameState.isGameOver) return;
-        const cur = gameState.players[gameState.currentPlayerIndex];
-        if (!cur || cur.type !== 'human') return;
-        if (gameState.pendingNukePlayerId === cur.id) {
-            gameState.pendingNukePlayerId = null;
-        } else if ((cur.nukes || 0) > 0) {
-            gameState.pendingNukePlayerId = cur.id;
-        }
-        updateNukeBanner();
-        updateTurnUI();
+    const strike = document.createElement('button');
+    strike.id = 'strike-btn';
+    strike.style.color = '#8ceeff';
+    strike.addEventListener('click', () => {
+        if (!canInteract()) return;
+        if (gameState.armed) arm(null);
+        else if (gameState.players[gameState.currentPlayerIndex].torpedoes > 0) arm({ type: 'torpedo' });
     });
-    controls.appendChild(nukeBtn);
+    controls.appendChild(strike);
 
     // Pass Turn button (shown on full boards when human has no productive move)
     const passBtn = document.createElement('button');
@@ -2227,7 +1905,8 @@ function createControlsUI(musicUrl) {
     passBtn.addEventListener('click', () => {
         if (!gameState || gameState.isGameOver) return;
         const cur = gameState.players[gameState.currentPlayerIndex];
-        if (cur && cur.type === 'human') {
+        if (canInteract() && !gameState.armed && vertexOwners.size === world.connectivity.vertices.length) {
+            gameState.isInputLocked = true;
             handleNoMovesForPlayer(cur);
         }
     });
@@ -2646,7 +2325,7 @@ function launchMatch({ mapSize = 'Medium', movesPerTurn = 3, musicUrl = '', play
         lastPuckIndex: null,
         type: p.type || 'human',
         difficulty: p.difficulty || 'medium',
-        nukes: 0
+        torpedoes: 0
     }));
 
     params.mapSize = mapSize;
@@ -2678,6 +2357,7 @@ function initGame(players, movesPerTurn, musicUrl) {
     gameState = {
         players: players,
         currentPlayerIndex: 0,
+        botRngs: players.map(() => createSeededRng(String(Math.random()))),
         movesInTurn: 0,
         maxMovesPerTurn: resolvedMoves,
         defaultMaxMovesPerTurn: resolvedMoves,
@@ -2686,12 +2366,11 @@ function initGame(players, movesPerTurn, musicUrl) {
         animationDelay: 0,
         isInputLocked: players[0]?.type === 'ai',
         isGameOver: false,
-        pendingNukePlayerId: null,
-        pendingTorpedoes: 0,
+        armed: null,
         consecutiveNoMoveTurns: 0,
         noMovesNotice: ''
     };
-    updateNukeBanner();
+    updateTargetBanner();
     isAutoRotating = true;
     if (interactionTimeout) clearTimeout(interactionTimeout);
 
@@ -2731,6 +2410,7 @@ function initGame(players, movesPerTurn, musicUrl) {
     }
 
     createControlsUI(musicUrl);
+    updateTurnUI();
 
     // Startup Banner Sequence
     showTurnBanner("The Game of Land", new THREE.Color(0xffffff));
@@ -2769,14 +2449,15 @@ function initGame(players, movesPerTurn, musicUrl) {
     }
 
     const startTiming = getSpeedProfile();
+    const match = gameState;
     setTimeout(() => {
-        if (!gameState || gameState.isGameOver) return;
+        if (gameState !== match || match.isGameOver || world.turn !== 1) return;
         const firstPlayer = gameState.players[gameState.currentPlayerIndex];
         showTurnBanner(`${firstPlayer.name}'s Turn`, firstPlayer.color);
 
         // Fix: Check if first player is AI and trigger turn
         setTimeout(() => {
-            if (!gameState || gameState.isGameOver) return;
+            if (gameState !== match || match.isGameOver || world.turn !== 1) return;
             if (firstPlayer.type === 'ai') {
                 handleAITurn(firstPlayer);
             }
@@ -2814,8 +2495,12 @@ window.__landGame = {
             players: gameState ? gameState.players.map(p => ({ id: p.id, name: p.name, type: p.type, difficulty: p.difficulty })) : [],
             totalFaces: connectivity ? connectivity.faces.length : 0,
             totalVertices: connectivity ? connectivity.vertices.length : 0,
-            claimedFaces: faceOwners.size,
-            claimedVertices: vertexOwners.size,
+            claimedFaces: faceOwners?.size ?? 0,
+            silos: [...(world?.silos ?? [])],
+            fallout: [...(world?.fallout ?? [])],
+            periscopes: world ? [...periscopes(world)] : [],
+            winThreshold: world ? winningScore(world) : null,
+            claimedVertices: vertexOwners?.size ?? 0,
             eventCount: gameLogger.getHistory().length,
             summary: gameLogger.summary
         };
@@ -2981,8 +2666,8 @@ const logDrawer = new LogDrawer({
 });
 
 const orteliusMap = new OrteliusMapView({
-    onVertexClick: (vIdx) => toggleVertexSelection(vIdx),
-    onTileClick: (faceIdx) => executeNukeStrike(faceIdx),
+    onVertexClick: selectVertex,
+    onTileClick: selectTile,
     getState: () => ({
         connectivity: goldbergMesh && goldbergMesh.geometry ? goldbergMesh.geometry.userData.connectivity : null,
         vertexOwners,
@@ -2990,18 +2675,12 @@ const orteliusMap = new OrteliusMapView({
         mysteryBoxData,
         players: gameState ? gameState.players : [],
         aiMoveTrail: aiMoveTrail.getEntries(),
-        isNukeTargeting: Boolean(
-            gameState &&
-            !gameState.isGameOver &&
-            gameState.pendingNukePlayerId !== null &&
-            gameState.players[gameState.currentPlayerIndex]?.type === 'human'
-        ),
-        canInteract: Boolean(
-            gameState &&
-            !gameState.isGameOver &&
-            !gameState.isInputLocked &&
-            gameState.players[gameState.currentPlayerIndex]?.type === 'human'
-        )
+        world,
+        playerId: gameState?.currentPlayerIndex,
+        launchSource: gameState?.launchSource,
+        isNukeTargeting: gameState?.armed?.type === 'nuke',
+        isTorpedoTargeting: gameState?.armed?.type === 'torpedo',
+        canInteract: canInteract()
     })
 });
 

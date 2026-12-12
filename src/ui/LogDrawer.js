@@ -28,7 +28,7 @@ export class LogDrawer {
         this.panel.style.color = '#fff';
         this.panel.style.fontFamily = 'monospace';
         this.panel.style.fontSize = '12px';
-        this.panel.style.zIndex = '1600';
+        this.panel.style.zIndex = '3200';
         this.panel.style.display = 'none';
         this.panel.style.flexDirection = 'column';
         this.panel.style.pointerEvents = 'auto';
@@ -126,7 +126,7 @@ export class LogDrawer {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     render() {
@@ -170,7 +170,7 @@ export class LogDrawer {
             let coordStr = '';
             if (event.action === 'CAPTURE_LAND' && event.details && event.details.tileId !== undefined) {
                 coordStr = `[${formatTileCoord(connectivity, event.details.tileId)}]`;
-            } else if (['BOMB_TRIGGERED', 'NUKE_STRIKE', 'MYSTERY_BOX'].includes(event.action) && event.targetIndex !== null) {
+            } else if (['BOMB_TRIGGERED', 'NUKE_STRIKE', 'MYSTERY_BOX', 'SUBMARINE_CAPTURED', 'PERISCOPE', 'SILO_CAPTURED'].includes(event.action) && event.targetIndex !== null) {
                 coordStr = `[${formatTileCoord(connectivity, event.targetIndex)}]`;
             } else if (event.targetIndex !== null) {
                 coordStr = `[${formatVertexCoord(connectivity, event.targetIndex)}]`;

@@ -1,9 +1,10 @@
+import { specialMove } from '../SpecialStrategy.js';
 /**
  * Neon 4 High - Autonomous Strategic Bot for The Game of Land.
  *
  * Architecture:
  *  1. Cached flat-array Goldberg polyhedron graph (WeakMap per connectivity).
- *  2. Exact typed-array flood-fill capture engine matching v1.2.0 rules
+ *  2. Exact typed-array flood-fill capture engine with permanent fallout
  *     (smallest-component-first ordering, majority-win cutoff, Mystery Box EV).
  *  3. Exact Tactical Layer:
  *     - 1/2/3-move forced win solver (empty placements + takeover-to-close)
@@ -77,6 +78,7 @@ function getGraph(connectivity) {
 
     const graph = {
         faceCount,
+        fallout: new Set(connectivity.fallout),
         vertexCount,
         faceVertices,
         faceIsPentagon,
@@ -146,8 +148,8 @@ function scoreCaptureEV(graph, res, playerId, fo, scores, winThreshold) {
     for (let i = 0; i < res.openedPentagons.length; i++) {
         const pIdx = res.openedPentagons[i];
         const { ownAdj, oppAdj } = countBombExposureArr(graph, pIdx, playerId, fo);
-        // 36% Bonus (+2 moves), 16% Nuke (+2.3 tiles), 16% Torpedo (+1.1 tiles) vs 16% Penalty + 16% Bomb
-        const upside = 92;
+        // 36% bonus and 32% silo against penalty and local bomb risk.
+        const upside = 78;
         const bombLoss = (1 + ownAdj * 1.15 - oppAdj * 0.7) * 110;
         const downside = 14 + 0.16 * Math.max(0, bombLoss);
         ev += upside - downside;
@@ -244,7 +246,7 @@ function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVer
             for (let k = 0; k < len; k++) {
                 const fIdx = compFacesBuf[start + k];
                 const prev = fo[fIdx];
-                if (prev === playerId) continue;
+                if (prev === playerId || graph.fallout.has(fIdx)) continue;
                 if (prev !== -1) {
                     sc[prev]--;
                     totalStolen++;
@@ -500,7 +502,7 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
         for (let k = 0; k < len; k++) {
             const fIdx = compFacesBuf[start + k];
             const prev = fo[fIdx];
-            if (prev === playerId) continue;
+            if (prev === playerId || graph.fallout.has(fIdx)) continue;
 
             if (prev !== -1) sc[prev]--;
             sc[playerId]++;
@@ -534,70 +536,7 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
                             fo[af] = -1;
                         }
                     }
-                } else if (r < 0.84) {
-                    // NUKE: target highest-value enemy-owned face (preferring faces with adjacent enemy tiles)
-                    let bestNf = -1;
-                    let bestNv = -1;
-                    for (let nf = 0; nf < faceCount; nf++) {
-                        if (fo[nf] !== -1 && fo[nf] !== playerId) {
-                            let nv = 10;
-                            const nNbrs = faceNeighbors[nf];
-                            for (let a = 0; a < nNbrs.length; a++) {
-                                const ao = fo[nNbrs[a].neighbor];
-                                if (ao === playerId) nv -= 12;
-                                else if (ao !== -1) nv += 8;
-                            }
-                            if (nv > bestNv) {
-                                bestNv = nv;
-                                bestNf = nf;
-                            }
-                        }
-                    }
-                    if (bestNf !== -1 && bestNv > 0) {
-                        affBuf.fill(0);
-                        affBuf[bestNf] = 1;
-                        const nvs = faceVertices[bestNf];
-                        for (let m = 0; m < nvs.length; m++) {
-                            const fv = nvs[m];
-                            if (vo[fv] !== -1) {
-                                vo[fv] = -1;
-                                const adj = vertexToFaces[fv];
-                                for (let a = 0; a < adj.length; a++) affBuf[adj[a]] = 1;
-                            }
-                        }
-                        for (let af = 0; af < faceCount; af++) {
-                            if (affBuf[af] && fo[af] !== -1) {
-                                sc[fo[af]]--;
-                                fo[af] = -1;
-                            }
-                        }
-                    }
-                } else {
-                    // TORPEDO: destroy a random enemy puck
-                    let enemyCount = 0;
-                    for (let vi = 0; vi < graph.vertexCount; vi++) {
-                        if (vo[vi] !== -1 && vo[vi] !== playerId) enemyCount++;
-                    }
-                    if (enemyCount > 0) {
-                        let pick = Math.floor(rng() * enemyCount);
-                        for (let vi = 0; vi < graph.vertexCount; vi++) {
-                            if (vo[vi] !== -1 && vo[vi] !== playerId) {
-                                if (pick-- === 0) {
-                                    const victim = vo[vi];
-                                    vo[vi] = -1;
-                                    const adj = vertexToFaces[vi];
-                                    for (let a = 0; a < adj.length; a++) {
-                                        if (fo[adj[a]] === victim) {
-                                            sc[victim]--;
-                                            fo[adj[a]] = -1;
-                                        }
-                                    }
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
+                } // Silo value is estimated separately in scoreCaptureEV.
             }
         }
 
@@ -675,6 +614,8 @@ function pickFullBoardTakeover(graph, vo, fo, mb, scores, playerId, movesRemaini
  * or -1 only if no legal move exists.
  */
 export function chooseMove(context) {
+    const action = specialMove(context);
+    if (action) return action;
     const {
         connectivity,
         vertexOwners,
@@ -695,7 +636,7 @@ export function chooseMove(context) {
     const vc = graph.vertexCount;
     const fc = graph.faceCount;
     const playerCount = Math.max(2, players.length || scores.length || 2);
-    const winThreshold = Math.floor(fc / playerCount) + 1;
+    const winThreshold = Math.floor((fc - graph.fallout.size) / playerCount) + 1;
     const remMoves = Math.max(1, movesRemaining | 0);
 
     // Local read-only snapshot in typed arrays

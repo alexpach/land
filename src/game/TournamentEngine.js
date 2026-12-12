@@ -7,23 +7,19 @@
  * CLI runner execute the exact same simulation rules.
  */
 
+import { createSeededRng } from './Random.js';
+export { createSeededRng, hashSeed } from './Random.js';
 import { GoldbergGeometry } from '../geometry/GoldbergGeometry.js';
 import { buildBoardGraph } from './AIEngine.js';
 import {
-    formatTileCoord,
-    formatVertexCoord,
     isPuckProtected,
     computeEnclosedCaptures,
     getPlayerValidMoves,
-    evaluateGameEnd,
-    rollMysteryBoxReward,
-    computeBlastArea,
-    pickRandomTorpedoTarget,
-    evaluateBestNukeTarget,
     applyMovePenalty,
     resolveTurnMaxMoves
 } from './GameEngine.js';
-import { GameLogger } from './GameLogger.js';
+import { createWorld, advanceFleet, claimTile, worldEnd, winningScore, resolveStrike } from './World.js';
+import { GameLogger, GAME_VERSION } from './GameLogger.js';
 import {
     DEFAULT_BOT_BUDGET_MS,
     dispatchStrategyMove,
@@ -43,35 +39,6 @@ const SIM_COLORS = ['#ff3333', '#33ff33', '#3333ff', '#ffff33', '#33ffff', '#ff3
 const boardCache = new Map();
 
 /**
- * Hash any string or number into an unsigned 32-bit seed (FNV-1a).
- */
-export function hashSeed(seed) {
-    const str = String(seed ?? 0);
-    let h = 2166136261 >>> 0;
-    for (let i = 0; i < str.length; i++) {
-        h ^= str.charCodeAt(i);
-        h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h >>> 0;
-}
-
-/**
- * Deterministic seeded PRNG (Mulberry32) returning numbers in [0, 1).
- */
-export function createSeededRng(seed) {
-    let state = (typeof seed === 'number' && Number.isFinite(seed))
-        ? (seed >>> 0)
-        : hashSeed(seed);
-    if (state === 0) state = 0x9e3779b9;
-    return function nextRandom() {
-        state = (state + 0x6d2b79f5) >>> 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-/**
  * Derive a deterministic readable seed for pair index `pairIndex` from `baseSeed`.
  */
 export function derivePairSeed(baseSeed, pairIndex) {
@@ -82,18 +49,11 @@ export function derivePairSeed(baseSeed, pairIndex) {
     return `${raw || 'seed'}-${pairIndex + 1}`;
 }
 
-/**
- * Build and cache Goldberg board geometry + graph for a map size.
- */
+// External callers get a fresh board. The cached tournament graph stays private.
 export function getBoard(mapSize = 'Small') {
-    if (!boardCache.has(mapSize)) {
-        const detail = MAP_DETAILS[mapSize] ?? 1;
-        const geom = new GoldbergGeometry(2, detail);
-        const connectivity = geom.userData.connectivity;
-        const graph = buildBoardGraph(connectivity);
-        boardCache.set(mapSize, { connectivity, graph });
-    }
-    return boardCache.get(mapSize);
+    const geom = new GoldbergGeometry(2, MAP_DETAILS[mapSize] ?? 1);
+    const connectivity = geom.userData.connectivity;
+    return { connectivity, graph: buildBoardGraph(connectivity) };
 }
 
 /**
@@ -113,7 +73,8 @@ export function runSimulatedMatch({
         ? difficulties
         : strategies;
 
-    const { connectivity, graph } = getBoard(mapSize);
+    if (!boardCache.has(mapSize)) boardCache.set(mapSize, getBoard(mapSize));
+    const { connectivity, graph } = boardCache.get(mapSize);
     const vertexOwners = new Map();
     const faceOwners = new Map();
     const mysteryBoxData = new Map();
@@ -122,9 +83,10 @@ export function runSimulatedMatch({
     });
 
     const useSeed = seed !== null && seed !== undefined && String(seed) !== '';
-    const engineRng = useSeed ? createSeededRng(`${seed}|engine`) : Math.random;
+    const matchSeed = useSeed ? seed : Math.random();
+    const engineRng = createSeededRng(`${matchSeed}|engine`);
     const playerRngs = strategyIds.map((sid, idx) => (
-        useSeed ? createSeededRng(`${seed}|seat:${idx}|strategy:${sid}`) : null
+        createSeededRng(`${matchSeed}|seat:${idx}|strategy:${sid}`)
     ));
 
     const players = strategyIds.map((sid, idx) => ({
@@ -134,7 +96,7 @@ export function runSimulatedMatch({
         difficulty: sid,
         strategyId: sid,
         color: SIM_COLORS[idx % SIM_COLORS.length],
-        nukes: 0,
+        torpedoes: 0,
         nextTurnPenalty: 0
     }));
 
@@ -147,6 +109,7 @@ export function runSimulatedMatch({
 
     let logger = null;
     const config = {
+        version: GAME_VERSION,
         mapSize,
         totalFaces: graph.faceCount,
         totalVertices: graph.vertexCount,
@@ -178,7 +141,7 @@ export function runSimulatedMatch({
     const moveTimesByStrategy = {};
     const moveTimesByPlayer = players.map(() => ({ totalMs: 0, count: 0 }));
     const illegalMovesByPlayer = new Array(players.length).fill(0);
-    const nukesSavedByPlayer = new Array(players.length).fill(0);
+    const silosBuiltByPlayer = new Array(players.length).fill(0);
     const nukesFiredByPlayer = new Array(players.length).fill(0);
     const multiCapByPlayer = new Array(players.length).fill(0);
 
@@ -190,24 +153,10 @@ export function runSimulatedMatch({
         moveTimesByStrategy[sid].count++;
     };
 
-    const detonate = (targetFaceIdx, actor, actionType) => {
-        const blast = computeBlastArea(connectivity, targetFaceIdx, vertexOwners, faceOwners);
-        for (const vIdx of blast.removedVertices) {
-            vertexOwners.delete(vIdx);
-        }
-        for (const { faceIdx, prevOwner } of blast.unclaimedFaces) {
-            faceOwners.delete(faceIdx);
-            if (scores[prevOwner] > 0) scores[prevOwner]--;
-        }
-        logEvent(actor, actionType, targetFaceIdx, {
-            coord: formatTileCoord(connectivity, targetFaceIdx),
-            destroyedTiles: blast.unclaimedFaces.length,
-            destroyedPucks: blast.removedVertices.length
-        });
-    };
+    const world = createWorld({ connectivity, vertexOwners, faceOwners, mysteryBoxData, players,
+        scores, rng: engineRng, log: logEvent });
 
     const maxTurns = Math.max(120, graph.vertexCount * 2);
-    const winThreshold = Math.floor(graph.faceCount / players.length) + 1;
     let isGameOver = false;
 
     try {
@@ -217,43 +166,17 @@ export function runSimulatedMatch({
             if (turn > 1) {
                 if (logger) logger.incrementTurn();
                 logEvent(player, 'TURN_START');
-            }
-
-            const valid = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, player.id);
-            if (!valid.hasAnyMove) {
-                consecutiveNoMoveTurns++;
-                logEvent(player, 'NO_MOVES', null, { message: 'No valid moves available' });
-                const endCheck = evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, players.length, consecutiveNoMoveTurns);
-                if (endCheck.isGameOver) {
-                    isGameOver = true;
-                    finalWinner = endCheck.winnerId;
-                    finalTies = endCheck.tiePlayers;
-                    endReason = endCheck.reason;
-                    break;
-                }
-                currentIdx = (currentIdx + 1) % players.length;
-                continue;
-            }
-
-            // Shared Nuke evaluation in engine
-            if (player.nukes > 0) {
-                const evalNuke = evaluateBestNukeTarget(connectivity, vertexOwners, faceOwners, player.id);
-                if (evalNuke.worthFiring && evalNuke.faceIdx !== -1) {
-                    player.nukes--;
-                    nukesFiredByPlayer[player.id]++;
-                    detonate(evalNuke.faceIdx, player, 'NUKE_STRIKE');
-                }
+                advanceFleet(world);
             }
 
             let movesInTurn = 0;
             const turnBudget = resolveTurnMaxMoves(movesPerTurn, player.nextTurnPenalty || 0);
             let maxMovesInTurn = turnBudget.maxMoves;
             player.nextTurnPenalty = turnBudget.remainingPenalty;
-            let safety = 0;
 
-            while (movesInTurn < maxMovesInTurn && !isGameOver && safety++ < 25) {
+            while (movesInTurn < maxMovesInTurn && !isGameOver) {
                 const dispatch = dispatchStrategyMove(player.strategyId, {
-                    connectivity,
+                    connectivity, world,
                     vertexOwners,
                     faceOwners,
                     mysteryBoxData,
@@ -280,10 +203,24 @@ export function runSimulatedMatch({
                     }
                 }
 
+                if (typeof v === 'object') {
+                    resolveStrike(world, player.id, v);
+                    if (v.type === 'nuke') nukesFiredByPlayer[player.id]++;
+                    const end = worldEnd(world);
+                    if (end.isGameOver) {
+                        isGameOver = true;
+                        finalWinner = end.winnerId;
+                        finalTies = end.tiePlayers;
+                        endReason = end.reason;
+                    }
+                    consecutiveNoMoveTurns = 0;
+                    continue;
+                }
+
                 if (v === -1) {
                     consecutiveNoMoveTurns++;
                     logEvent(player, 'NO_MOVES', null, { message: 'No valid moves available' });
-                    const endCheck = evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, players.length, consecutiveNoMoveTurns);
+                    const endCheck = worldEnd(world, consecutiveNoMoveTurns);
                     if (endCheck.isGameOver) {
                         isGameOver = true;
                         finalWinner = endCheck.winnerId;
@@ -309,7 +246,7 @@ export function runSimulatedMatch({
                     movesInTurn++;
                     logEvent(player, 'PLACE', v);
 
-                    const sim = computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, player.id);
+                    const sim = computeEnclosedCaptures(connectivity, vertexOwners, faceOwners, player.id, world.fallout);
                     const components = sim.capturedComponents && sim.capturedComponents.length > 0
                         ? sim.capturedComponents
                         : (sim.capturedFaces.length > 0 ? [sim.capturedFaces] : []);
@@ -319,73 +256,25 @@ export function runSimulatedMatch({
                         if (isGameOver) break;
                         for (const faceIdx of compFaces) {
                             if (isGameOver) break;
-                            const prevOwner = faceOwners.get(faceIdx);
-                            if (prevOwner !== player.id) {
-                                if (prevOwner !== undefined) scores[prevOwner]--;
-                                scores[player.id]++;
-                                actualCaptured++;
-                                faceOwners.set(faceIdx, player.id);
-
-                                const face = connectivity.faces[faceIdx];
-                                for (const fv of face.indices) {
-                                    vertexOwners.set(fv, player.id);
-                                }
-
-                                logEvent(player, 'CAPTURE_LAND', null, {
-                                    tileId: faceIdx,
-                                    coord: formatTileCoord(connectivity, faceIdx),
-                                    vertexCount: face.indices.length,
-                                    type: face.type
-                                });
-
-                                // Mystery Box trigger using seeded engine RNG
-                                if (face.type === 'pentagon' && mysteryBoxData.has(faceIdx) && mysteryBoxData.get(faceIdx) !== false) {
-                                    mysteryBoxData.set(faceIdx, false);
-                                    let hasOppPucks = false;
-                                    for (const owner of vertexOwners.values()) {
-                                        if (owner !== player.id) { hasOppPucks = true; break; }
-                                    }
-                                    const reward = rollMysteryBoxReward({ hasOpponentPucks: hasOppPucks, rng: engineRng });
-
-                                    if (reward.type === 'BOMB') {
-                                        detonate(faceIdx, player, 'BOMB_TRIGGERED');
-                                    } else if (reward.type === 'BONUS') {
-                                        maxMovesInTurn += reward.moveDelta;
-                                        logEvent(player, 'MYSTERY_BOX', faceIdx, { result: 'BONUS', message: reward.message });
-                                    } else if (reward.type === 'PENALTY') {
-                                        const pen = applyMovePenalty(movesInTurn, maxMovesInTurn, Math.abs(reward.moveDelta || 1));
-                                        maxMovesInTurn = pen.newMaxMoves;
-                                        if (pen.carryover > 0) player.nextTurnPenalty = (player.nextTurnPenalty || 0) + pen.carryover;
-                                        logEvent(player, 'MYSTERY_BOX', faceIdx, {
-                                            result: 'PENALTY',
-                                            message: pen.carryover > 0 ? `-${pen.carryover} MOVE NEXT TURN!` : reward.message,
-                                            appliedNow: pen.appliedNow,
-                                            carryover: pen.carryover
-                                        });
-                                    } else if (reward.type === 'NUKE') {
-                                        player.nukes++;
-                                        nukesSavedByPlayer[player.id]++;
-                                        logEvent(player, 'MYSTERY_BOX', faceIdx, { result: 'NUKE', message: `Saved NUKE (total: ${player.nukes})` });
-                                    } else if (reward.type === 'TORPEDO') {
-                                        logEvent(player, 'MYSTERY_BOX', faceIdx, { result: 'TORPEDO', message: reward.message });
-                                        const strike = pickRandomTorpedoTarget(connectivity, vertexOwners, faceOwners, player.id, engineRng);
-                                        if (strike) {
-                                            vertexOwners.delete(strike.vertexIdx);
-                                            for (const { faceIdx: uf, prevOwner: po } of strike.unclaimedFaces) {
-                                                faceOwners.delete(uf);
-                                                if (scores[po] > 0) scores[po]--;
-                                            }
-                                            logEvent(player, 'TORPEDO_STRIKE', strike.vertexIdx, {
-                                                victimId: strike.victimId,
-                                                coord: formatVertexCoord(connectivity, strike.vertexIdx),
-                                                unclaimedTiles: strike.unclaimedFaces.length
-                                            });
-                                        }
-                                    }
-                                }
+                            const result = claimTile(world, player.id, faceIdx);
+                            if (!result) continue;
+                            actualCaptured++;
+                            const { reward } = result;
+                            if (!reward || reward.type === 'BOMB') continue;
+                            const details = { result: reward.type, message: reward.message };
+                            if (reward.type === 'PENALTY') {
+                                const pen = applyMovePenalty(movesInTurn, maxMovesInTurn, -reward.moveDelta);
+                                maxMovesInTurn = pen.newMaxMoves;
+                                player.nextTurnPenalty += pen.carryover;
+                                Object.assign(details, { appliedNow: pen.appliedNow, carryover: pen.carryover });
+                            } else if (reward.type === 'BONUS') {
+                                maxMovesInTurn += reward.moveDelta;
+                            } else {
+                                silosBuiltByPlayer[player.id]++;
                             }
+                            logEvent(player, 'MYSTERY_BOX', faceIdx, details);
                         }
-                        if (scores[player.id] >= winThreshold) break;
+                        if (scores[player.id] >= winningScore(world)) break;
                     }
 
                     if (actualCaptured > 0) {
@@ -394,7 +283,7 @@ export function runSimulatedMatch({
                         if (actualCaptured >= 2) multiCapByPlayer[player.id]++;
                     }
 
-                    const endCheck = evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, players.length, consecutiveNoMoveTurns);
+                    const endCheck = worldEnd(world, consecutiveNoMoveTurns);
                     if (endCheck.isGameOver) {
                         isGameOver = true;
                         finalWinner = endCheck.winnerId;
@@ -422,7 +311,7 @@ export function runSimulatedMatch({
             winner: finalWinner,
             ties: finalTies,
             scores: [...scores],
-            reason: endReason
+            reason: endReason, winThreshold: winningScore(world), fallout: [...world.fallout]
         });
     } finally {
         console.log = origLog;
@@ -443,7 +332,7 @@ export function runSimulatedMatch({
                 isTurnCapped,
                 firstCaptureTurn,
                 maxMultiCapture,
-                nukesSavedByPlayer,
+                silosBuiltByPlayer,
                 nukesFiredByPlayer,
                 multiCapByPlayer,
                 illegalMovesByPlayer
@@ -472,7 +361,7 @@ export function runSimulatedMatch({
             moveTimesByStrategy,
             moveTimesByPlayer,
             illegalMovesByPlayer,
-            nukesSavedByPlayer,
+            silosBuiltByPlayer,
             nukesFiredByPlayer,
             multiCapByPlayer
         }

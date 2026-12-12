@@ -1,3 +1,7 @@
+import manifest from '../../package.json' with { type: 'json' };
+
+export const GAME_VERSION = manifest.version;
+
 export class GameLogger {
     constructor() {
         this.events = [];
@@ -18,7 +22,7 @@ export class GameLogger {
         this.startedAt = new Date().toISOString();
         this.events = [];
         this.turnNumber = 1;
-        this.config = { ...config };
+        this.config = { ...config, version: GAME_VERSION };
         this.players = players.map(p => ({
             id: p.id,
             name: p.name,
@@ -105,6 +109,7 @@ export class GameLogger {
                 bombs: 0,
                 nukes: 0,
                 torpedoes: 0,
+                submarinesCaught: 0,
                 bonusMoves: 0,
                 penaltyMoves: 0,
                 noMoves: 0,
@@ -121,6 +126,7 @@ export class GameLogger {
             else if (ev.action === 'CAPTURE_LAND') st.captures++;
             else if (ev.action === 'BOMB_TRIGGERED') st.bombs++;
             else if (ev.action === 'NUKE_STRIKE') st.nukes++;
+            else if (ev.action === 'SUBMARINE_CAPTURED') st.submarinesCaught++;
             else if (ev.action === 'TORPEDO_STRIKE') st.torpedoes++;
             else if (ev.action === 'NO_MOVES') st.noMoves++;
             else if (ev.action === 'TURN_START') st.turns++;
@@ -137,6 +143,8 @@ export class GameLogger {
             winner: gameOverDetails.winner ?? -1,
             ties: gameOverDetails.ties || [],
             scores: gameOverDetails.scores || [],
+            winThreshold: gameOverDetails.winThreshold,
+            fallout: gameOverDetails.fallout ?? [],
             totalTurns: this.turnNumber,
             totalEvents: this.events.length,
             statsByPlayer

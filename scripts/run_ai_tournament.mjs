@@ -12,6 +12,7 @@
  */
 
 import fs from 'fs';
+import { GAME_VERSION } from '../src/game/GameLogger.js';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import {
@@ -29,7 +30,7 @@ import {
 } from '../src/game/TournamentEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const LOGS_DIR = path.resolve(__dirname, '../logs');
+const LOGS_DIR = path.resolve(__dirname, '../logs', 'v' + GAME_VERSION);
 const BOTS_DIR = path.resolve(__dirname, '../src/game/bots');
 
 /**
@@ -55,7 +56,7 @@ export async function loadInstalledBotsInNode() {
 
 /**
  * Run a single full AI match using exact production rules and optionally save
- * its JSON log to `logs/`.
+ * its JSON log to the version directory in `logs/`.
  */
 export function runTestGame({
     mapSize = 'Small',
@@ -251,7 +252,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
             if (!overallByDiff[d]) {
                 overallByDiff[d] = {
                     games: 0, wins: 0, ties: 0, scoreSum: 0, captures: 0, takeovers: 0,
-                    nukesSaved: 0, nukesFired: 0, torpedoes: 0, bombs: 0, multiCaps: 0,
+                    silosBuilt: 0, nukesFired: 0, torpedoes: 0, bombs: 0, multiCaps: 0,
                     moveMs: 0, moveCount: 0, turnCapped: 0
                 };
             }
@@ -268,7 +269,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
                 : `TIE(${metrics.ties.map(id => record.players[id].name).join(' & ')})`;
 
             const pSummary = record.players.map((p, idx) => `${p.difficulty}:${metrics.scores[idx]}`).join(' | ');
-            const nukesInfo = `nukes=${metrics.nukesFiredByPlayer.reduce((a, b) => a + b, 0)}/${metrics.nukesSavedByPlayer.reduce((a, b) => a + b, 0)}`;
+            const nukesInfo = `nukes=${metrics.nukesFiredByPlayer.reduce((a, b) => a + b, 0)}/${metrics.silosBuiltByPlayer.reduce((a, b) => a + b, 0)}`;
             const stVals = Object.values(record.summary.statsByPlayer);
             const torpTotal = stVals.reduce((a, s) => a + (s.torpedoes || 0), 0);
             const bombTotal = stVals.reduce((a, s) => a + (s.bombs || 0), 0);
@@ -292,7 +293,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
                 agg.takeovers += st.takeovers || 0;
                 agg.bombs += st.bombs || 0;
                 agg.torpedoes += st.torpedoes || 0;
-                agg.nukesSaved += metrics.nukesSavedByPlayer[idx] || 0;
+                agg.silosBuilt += metrics.silosBuiltByPlayer[idx] || 0;
                 agg.nukesFired += metrics.nukesFiredByPlayer[idx] || 0;
                 agg.multiCaps += metrics.multiCapByPlayer[idx] || 0;
                 if (metrics.isTurnCapped) agg.turnCapped++;
@@ -314,7 +315,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
             console.log(
                 `  ${d.toUpperCase().padEnd(16)} | entries=${agg.games} | W=${agg.wins} (${winPct}%) T=${agg.ties} | ` +
                 `avgScore=${avgScore} | caps=${agg.captures} multiCaps=${agg.multiCaps} tk=${agg.takeovers} ` +
-                `nukes=${agg.nukesFired}/${agg.nukesSaved} torp=${agg.torpedoes} bomb=${agg.bombs} | avgMove=${avgMs}ms`
+                `nukes=${agg.nukesFired}/${agg.silosBuilt} torp=${agg.torpedoes} bomb=${agg.bombs} | avgMove=${avgMs}ms`
             );
         }
         console.log('');

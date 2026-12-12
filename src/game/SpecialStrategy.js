@@ -1,0 +1,83 @@
+import { buildBoardGraph, simulateCaptures, isVertexProtected } from './AIEngine.js';
+
+// Optional policy shared by the installed bots. It sees only the same public
+// snapshot as the individual puck planners. Returning null defers to that planner.
+export function specialMove(ctx) {
+    const { connectivity, silos, playerId: me, faceOwners, vertexOwners, players, scores, sightings, turn } = ctx;
+    if (!silos) return null;
+    const graph = buildBoardGraph(connectivity);
+    const source = [...silos].find(f => faceOwners.get(f) === me);
+    const torpedo = players[me]?.torpedoes > 0;
+    const full = vertexOwners.size === graph.vertexCount;
+    const value = v => !vertexOwners.has(v) ? 0 : vertexOwners.get(v) === me ? -1.6 : 1;
+    let best = null;
+    let bestValue = full ? 0 : 2.5;
+    if (source !== undefined) {
+        const nextGoal = Math.floor((graph.faceCount - ctx.fallout.size - 1) / players.length) + 1;
+        for (let f = 0; f < graph.faceCount; f++) {
+            const owner = faceOwners.get(f);
+            if (owner === me || ctx.fallout.has(f)) continue;
+            if (scores.some((s, p) => p !== me && s - Number(p === owner) >= nextGoal)) continue;
+            const territory = owner === undefined ? 0 : 3 + scores[owner] / graph.faceCount + (silos.has(f) ? 5 : 0);
+            const score = graph.faceVertices[f].reduce((s, v) => s + value(v), territory);
+            if (scores[me] >= nextGoal) return { type: 'nuke', source, target: f };
+            if (score > bestValue) {
+                bestValue = score;
+                best = { type: 'nuke', source, target: f };
+            }
+        }
+    }
+    if (torpedo) {
+        for (const [v, owner] of vertexOwners) {
+            if (owner === me) continue;
+            const score = graph.vertexNeighbors[v].reduce((s, n) => s + value(n), 1);
+            if (score > bestValue) {
+                bestValue = score;
+                best = { type: 'torpedo', target: v };
+            }
+        }
+    }
+    if (best) return best;
+
+    // Prefer a finishable sighting, then check the next turn's possible water.
+    const likely = new Set();
+    for (const { face, turn: seen } of sightings) {
+        if (turn === seen) likely.add(face);
+        if (turn === seen + 1) {
+            for (const { neighbor } of graph.faceNeighbors[face]) {
+                if (!graph.faceIsPentagon[neighbor] && !ctx.fallout.has(neighbor)) likely.add(neighbor);
+            }
+        }
+    }
+    for (const f of likely) {
+        if (faceOwners.has(f) || ctx.fallout.has(f)) continue;
+        const gaps = graph.faceVertices[f].filter(v => vertexOwners.get(v) !== me);
+        if (gaps.length && gaps.length <= ctx.movesRemaining && gaps.every(v => !vertexOwners.has(v))) return gaps[0];
+    }
+    // A surrounding loop can take a loaded silo even when its corners are protected.
+    if ([...silos].some(f => faceOwners.get(f) !== me)) {
+        for (let v = 0; v < graph.vertexCount; v++) {
+            if (vertexOwners.has(v) || graph.vertexNeighbors[v].filter(n => vertexOwners.get(n) === me).length < 2) continue;
+            const capture = simulateCaptures(graph, vertexOwners, faceOwners, me, [v]);
+            if (capture.stolenFaces.some(f => silos.has(f))) return v;
+        }
+    }
+    // Late games can cycle between the same vulnerable corners. Finish a
+    // reachable loop, otherwise fill gaps and pass on a full board.
+    const stalled = ctx.turnsSinceCapture >= Math.max(8, players.length * 2);
+    if (graph.vertexCount - vertexOwners.size <= 4 || (stalled && vertexOwners.size > graph.vertexCount * .6)) {
+        let empty = -1;
+        let steal = -1;
+        for (let v = 0; v < graph.vertexCount; v++) {
+            const owner = vertexOwners.get(v);
+            if (owner === undefined) empty = v;
+            else if (owner === me || ctx.movesRemaining < 2 || isVertexProtected(graph, v, owner, faceOwners)) continue;
+            if (graph.vertexNeighbors[v].filter(n => vertexOwners.get(n) === me).length < 2) continue;
+            if (!simulateCaptures(graph, vertexOwners, faceOwners, me, [v]).capturedFaces.length) continue;
+            if (owner === undefined) return v;
+            steal = v;
+        }
+        return steal >= 0 ? steal : empty;
+    }
+    return null;
+}

@@ -1,3 +1,4 @@
+import { specialMove } from '../SpecialStrategy.js';
 /**
  * Fable 5.2 High: bakeoff bot for The Game of Land (strategy id: fable-5-2-high).
  *
@@ -91,6 +92,7 @@ function getGraph(connectivity) {
     }
 
     g = {
+        fallout: new Set(connectivity.fallout),
         V, F, fOff, fV, fSize, isPent, vF, vN, eOff, eN, eA, eB,
         // flood-fill scratch
         vis: new Uint8Array(F), queue: new Int16Array(F),
@@ -197,7 +199,7 @@ function applyPlace(g, s, p, v, T) {
         for (let k = start; k < start + size; k++) {
             const f = queue[k];
             const prev = fo[f];
-            if (prev === p) continue;
+            if (prev === p || g.fallout.has(f)) continue;
             if (prev >= 0) s.tiles[prev]--;
             s.tiles[p]++;
             fo[f] = p;
@@ -328,7 +330,7 @@ function enclosedGain(g, s, p) {
         if (tail - start < half) {
             for (let k = start; k < tail; k++) {
                 const o = fo[queue[k]];
-                if (o !== p) gain += o >= 0 ? 2 : 1;
+                if (o !== p && !g.fallout.has(queue[k])) gain += o >= 0 ? 2 : 1;
             }
         }
     }
@@ -590,6 +592,8 @@ function searchTurn(g, s0, n, p, m, T, K, C, rng) {
 }
 
 export function chooseMove(context) {
+    const action = specialMove(context);
+    if (action) return action;
     const {
         connectivity, vertexOwners, faceOwners, mysteryBoxData = null,
         playerId, movesRemaining = 1, players = [], scores = [], rng = Math.random, budgetMs = 100
@@ -608,7 +612,7 @@ export function chooseMove(context) {
     const idxOf = new Map();
     ids.forEach((id, i) => idxOf.set(id, i));
     const me = idxOf.get(playerId);
-    const T = Math.floor(F / Math.max(1, players.length || n)) + 1;
+    const T = Math.floor((F - g.fallout.size) / Math.max(1, players.length || n)) + 1;
     ensureScratch(g, n);
 
     const root = {
