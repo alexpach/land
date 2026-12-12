@@ -28,6 +28,7 @@ import { OrteliusMapView } from './ui/OrteliusMapView.js';
 import { LogDrawer } from './ui/LogDrawer.js';
 import { AIMoveTrail3D } from './ui/AIMoveTrail3D.js';
 import { TournamentModal } from './ui/TournamentModal.js';
+import rulesPage from '../rules/index.html?raw';
 
 console.log("Land Game Starting...");
 
@@ -2236,9 +2237,21 @@ updateColorPickers(); // Init UI
 
 const tournamentModal = new TournamentModal();
 
-document.getElementById('rules-btn').addEventListener('click', () => {
-    window.location.href = 'rules/';
-});
+const rulesDialog = document.getElementById('rules-dialog');
+const rulesContent = document.getElementById('rules-content');
+
+function openRules() {
+    // Share the standalone rules without navigating away from the match or setup.
+    if (!rulesContent.childElementCount) {
+        const page = new DOMParser().parseFromString(rulesPage, 'text/html');
+        rulesContent.append(...page.querySelectorAll('.rules-container > :is(h2, ul)'));
+    }
+    rulesDialog.showModal();
+    rulesContent.scrollTop = 0;
+}
+
+document.getElementById('rules-btn').addEventListener('click', openRules);
+document.getElementById('pause-rules-btn').addEventListener('click', openRules);
 
 const tournamentBtn = document.getElementById('tournament-btn');
 if (tournamentBtn) {

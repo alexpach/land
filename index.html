@@ -270,7 +270,7 @@
       box-shadow: 0px 0px 0px black;
     }
 
-    #pause-menu {
+    #pause-menu, #rules-dialog {
       color: white;
       background: #202080;
       padding: 28px;
@@ -281,11 +281,11 @@
       width: min(260px, 70vw);
     }
 
-    #pause-menu::backdrop {
+    #pause-menu::backdrop, #rules-dialog::backdrop {
       background: rgba(0, 0, 0, 0.68);
     }
 
-    #pause-menu h2 {
+    #pause-menu h2, #rules-dialog h1 {
       color: #ffcc00;
       font-size: 18px;
       margin: 0 0 24px;
@@ -297,7 +297,7 @@
       line-height: 1.8;
     }
 
-    #pause-menu :is(button, a) {
+    #pause-menu button, #rules-dialog button {
       display: block;
       width: 100%;
       box-sizing: border-box;
@@ -313,10 +313,37 @@
     }
 
     #pause-menu #resume-btn { background: #bf1515; }
-    #pause-menu :is(button, a):is(:hover, :focus-visible) {
+    :is(#pause-menu, #rules-dialog) button:is(:hover, :focus-visible) {
       border-color: #ffcc00;
       color: #ffcc00;
     }
+
+    #rules-dialog {
+      box-sizing: border-box;
+      width: min(720px, 94vw);
+      max-height: 90dvh;
+      padding: clamp(14px, 4vw, 28px);
+    }
+
+    #rules-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    #rules-content {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      text-align: left;
+      line-height: 1.8;
+      font-size: 11px;
+      padding-right: 10px;
+    }
+
+    #rules-content h2 { font-size: 14px; color: #00ff00; }
+    #rules-content h2:first-child { margin-top: 0; }
+    #rules-content ul { padding-left: 20px; }
+    #rules-content li { margin-bottom: 12px; }
+    #rules-dialog form { flex: none; }
 
     button#start-btn {
       background: #ff0000;
@@ -555,7 +582,7 @@
         </div>
 
         <div class="action-buttons">
-          <button id="rules-btn" title="Game Rules"></button>
+          <button id="rules-btn" title="Game Rules" aria-label="Game Rules" aria-haspopup="dialog"></button>
           <button id="tournament-btn" title="Run AI Round-Robin Tournament">Tournament</button>
           <button id="start-btn">Start Game</button>
         </div>
@@ -572,7 +599,7 @@
     <h2 id="pause-title">PAUSED</h2>
     <div id="pause-options">
       <button id="resume-btn" autofocus>RESUME</button>
-      <a href="rules/" target="_blank" rel="noopener">GAME RULES</a>
+      <button id="pause-rules-btn" aria-haspopup="dialog">GAME RULES</button>
       <button id="new-game-btn">NEW GAME</button>
     </div>
     <div id="confirm-new-game" hidden>
@@ -580,6 +607,11 @@
       <button id="keep-game-btn">GO BACK</button>
       <button id="leave-game-btn">END MATCH</button>
     </div>
+  </dialog>
+  <dialog id="rules-dialog" aria-labelledby="rules-title">
+    <h1 id="rules-title">Game Rules</h1>
+    <div id="rules-content" tabindex="0" autofocus></div>
+    <form method="dialog"><button>BACK</button></form>
   </dialog>
   <script type="module" src="/src/main.js"></script>
 </body>
