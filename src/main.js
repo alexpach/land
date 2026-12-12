@@ -505,7 +505,7 @@ function getClickedFaceIndex3D() {
 }
 
 function canInteract() {
-    return gameState && !gameState.isGameOver && !gameState.isInputLocked &&
+    return gameState && !pauseMenu.open && !gameState.isGameOver && !gameState.isInputLocked &&
         gameState.players[gameState.currentPlayerIndex].type === 'human';
 }
 
@@ -682,7 +682,7 @@ function toggleVertexSelection(index, isFromAI = false) {
     if (gameState.movesInTurn >= gameState.maxMovesPerTurn) {
         if (gameState.animationDelay > 0) {
             gameState.isInputLocked = true; // Lock input immediately
-            setTimeout(switchTurn, gameState.animationDelay);
+            afterPlayDelay(switchTurn, gameState.animationDelay);
         } else {
             switchTurn();
         }
@@ -705,20 +705,13 @@ function handleNoMovesForPlayer(player) {
     const endCheck = worldEnd(world, gameState.consecutiveNoMoveTurns);
 
     if (endCheck.isGameOver) {
-        setTimeout(() => {
-            if (gameState && !gameState.isGameOver) {
-                gameOver(endCheck.winnerId, endCheck.tiePlayers);
-            }
+        afterPlayDelay(() => {
+            gameOver(endCheck.winnerId, endCheck.tiePlayers);
         }, getSpeedProfile().turnBannerDelay);
         return;
     }
 
-    setTimeout(() => {
-        if (gameState && !gameState.isGameOver) {
-            gameState.noMovesNotice = '';
-            switchTurn();
-        }
-    }, Math.max(250, getSpeedProfile().turnBannerDelay));
+    afterPlayDelay(switchTurn, Math.max(250, getSpeedProfile().turnBannerDelay));
 }
 
 function switchTurn() {
@@ -766,18 +759,15 @@ function switchTurn() {
     showTurnBanner(bannerLabel, currentPlayer.color);
 
     // Clear previous turn's move glows once the turn finishes and the next player begins
-    setTimeout(() => {
-        if (gameState && !gameState.isGameOver) {
-            if (aiMoveTrail) aiMoveTrail.clear();
-            if (orteliusMap && orteliusMap.visible) orteliusMap.render();
+    afterPlayDelay(() => {
+        if (aiMoveTrail) aiMoveTrail.clear();
+        if (orteliusMap && orteliusMap.visible) orteliusMap.render();
 
-            if (currentPlayer.type === 'ai') {
-                gameState.isInputLocked = true;
-                handleAITurn(currentPlayer);
-            } else {
-                gameState.isInputLocked = false;
-                updateTurnUI();
-            }
+        if (currentPlayer.type === 'ai') {
+            handleAITurn(currentPlayer);
+        } else {
+            gameState.isInputLocked = false;
+            updateTurnUI();
         }
     }, getSpeedProfile().turnBannerDelay);
 
@@ -797,7 +787,7 @@ async function handleAITurn(player) {
         match.movesInTurn < match.maxMovesPerTurn) {
         const timing = getSpeedProfile();
         if (timing.aiThinkDelay > 0) {
-            await new Promise(r => setTimeout(r, timing.aiThinkDelay));
+            await playDelay(timing.aiThinkDelay);
         }
 
         if (match !== gameState || match.isGameOver) return;
@@ -826,7 +816,7 @@ async function handleAITurn(player) {
             // Wait for rotation to complete and for user to see the spot
             const moveTiming = getSpeedProfile();
             if (moveTiming.aiRotateDelay > 0) {
-                await new Promise(r => setTimeout(r, moveTiming.aiRotateDelay));
+                await playDelay(moveTiming.aiRotateDelay);
             }
             if (match !== gameState || match.isGameOver) return;
 
@@ -834,11 +824,7 @@ async function handleAITurn(player) {
             if (orteliusMap && orteliusMap.visible) orteliusMap.render();
 
             // Short pause after placement before next thought
-            if (moveTiming.aiPostMoveDelay > 0) {
-                await new Promise(r => setTimeout(r, moveTiming.aiPostMoveDelay));
-            } else {
-                await new Promise(r => setTimeout(r, 0));
-            }
+            await playDelay(moveTiming.aiPostMoveDelay);
         } else {
             console.log(`AI ${player.name} has no valid moves!`);
             handleNoMovesForPlayer(player);
@@ -1229,6 +1215,7 @@ async function executeStrike(move, fromAI = false) {
         if (duration) orteliusMap.addFlight(origin, destination, duration);
         await new Promise(done => createTorpedoTravel(origin, destination, duration, done));
     }
+    await waitUntilPlaying();
     if (match !== gameState || match.isGameOver) return;
     match.launchSource = null;
     const damage = resolveStrike(world, id, move);
@@ -1242,7 +1229,7 @@ async function executeStrike(move, fromAI = false) {
         gameOver(end.winnerId, end.tiePlayers);
         return;
     }
-    await new Promise(done => setTimeout(done, timing.torpedoImpactDelay));
+    await playDelay(timing.torpedoImpactDelay);
     if (match !== gameState || match.isGameOver) return;
     match.isInputLocked = fromAI;
     updateTurnUI();
@@ -2260,9 +2247,61 @@ if (tournamentBtn) {
     });
 }
 
+const pauseMenu = document.getElementById('pause-menu');
+const resumeBtn = document.getElementById('resume-btn');
+const keepGameBtn = document.getElementById('keep-game-btn');
+const confirmNewGame = document.getElementById('confirm-new-game');
+
+function showMenuOptions(confirmExit = false) {
+    document.getElementById('pause-title').textContent = confirmExit ? 'END MATCH?' :
+        gameState.isGameOver ? 'GAME MENU' : 'PAUSED';
+    document.getElementById('pause-options').hidden = confirmExit;
+    confirmNewGame.hidden = !confirmExit;
+    resumeBtn.textContent = gameState.isGameOver ? 'BACK TO BOARD' : 'RESUME';
+    (confirmExit ? keepGameBtn : resumeBtn).focus();
+}
+
 document.getElementById('menu-btn').addEventListener('click', () => {
-    window.location.reload();
+    pauseMenu.showModal();
+    showMenuOptions();
 });
+resumeBtn.addEventListener('click', () => pauseMenu.close());
+keepGameBtn.addEventListener('click', () => showMenuOptions());
+pauseMenu.addEventListener('cancel', event => {
+    if (!confirmNewGame.hidden) {
+        event.preventDefault();
+        showMenuOptions();
+    }
+});
+
+function returnToSetup() {
+    // Drop autoplay parameters so starting over always leads to setup.
+    window.location.assign(window.location.pathname);
+}
+
+document.getElementById('new-game-btn').addEventListener('click', () => {
+    if (gameState.isGameOver) returnToSetup();
+    else showMenuOptions(true);
+});
+document.getElementById('leave-game-btn').addEventListener('click', returnToSetup);
+
+// A modal blocks pointer input, but scheduled turns and AI actions also need to wait.
+async function waitUntilPlaying() {
+    while (pauseMenu.open) {
+        await new Promise(resolve => pauseMenu.addEventListener('close', resolve, { once: true }));
+    }
+}
+
+async function playDelay(ms) {
+    await new Promise(resolve => setTimeout(resolve, ms));
+    await waitUntilPlaying();
+}
+
+async function afterPlayDelay(callback, ms) {
+    const match = gameState;
+    await playDelay(ms);
+    if (match === gameState && !match.isGameOver) callback();
+}
 
 startBtn.addEventListener('click', startGame);
 
@@ -2449,19 +2488,16 @@ function initGame(players, movesPerTurn, musicUrl) {
     }
 
     const startTiming = getSpeedProfile();
-    const match = gameState;
-    setTimeout(() => {
-        if (gameState !== match || match.isGameOver || world.turn !== 1) return;
+    afterPlayDelay(() => {
+        if (world.turn !== 1) return;
         const firstPlayer = gameState.players[gameState.currentPlayerIndex];
         showTurnBanner(`${firstPlayer.name}'s Turn`, firstPlayer.color);
 
-        // Fix: Check if first player is AI and trigger turn
-        setTimeout(() => {
-            if (gameState !== match || match.isGameOver || world.turn !== 1) return;
-            if (firstPlayer.type === 'ai') {
-                handleAITurn(firstPlayer);
-            }
-        }, startTiming.turnBannerDelay);
+        if (firstPlayer.type === 'ai') {
+            afterPlayDelay(() => {
+                if (world.turn === 1) handleAITurn(firstPlayer);
+            }, startTiming.turnBannerDelay);
+        }
     }, startTiming.startupDelay);
 }
 
@@ -2687,6 +2723,7 @@ const orteliusMap = new OrteliusMapView({
 // Animation Loop
 function animate() {
     requestAnimationFrame(animate);
+    if (pauseMenu.open) return;
 
     // Update Starfield
     if (starfield && starfield.material.uniforms) {
