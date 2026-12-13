@@ -1912,9 +1912,7 @@ const rememberPlayers = () => savePlayerConfigs(playerConfigs);
 colorContainer.addEventListener('input', rememberPlayers);
 
 function updateColorPickers() {
-    const list = document.createElement('div');
-    list.className = 'player-list';
-    list.style.setProperty('--players', playerConfigs.length);
+    const list = document.createDocumentFragment();
     const remove = index => {
         playerConfigs.splice(index, 1);
         rememberPlayers();

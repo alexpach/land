@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/png" href="./images/book_icon.png" />
   <script type="module" src="/src/main.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Land Game</title>
   <link href="/fonts/retro.css" rel="stylesheet">
   <link href="/src/ui/Setup.css" rel="stylesheet">
@@ -356,8 +356,10 @@
             </select>
           </div>
           <div class="music-choice">
-            <label for="music-select">Music</label>
-            <a href="music/" title="Listen to music" aria-label="Listen to music">♫</a>
+            <div class="music-heading">
+              <label for="music-select">Music</label>
+              <a href="music/" title="Listen to music" aria-label="Listen to music">♫</a>
+            </div>
             <select id="music-select">
               <option value="" selected>Off</option>
               <option value="random">Shuffle</option>
