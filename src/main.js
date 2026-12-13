@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import GUI from 'lil-gui';
 import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
+import { playerCard, setupStars } from './ui/Setup.js';
+import { createDemoWorld, DEMO_MAP } from './game/DemoWorld.js';
+import { MUSIC_TRACKS } from './audio/tracks.js';
 import { AudioController } from './audio/AudioController.js';
 import './game/registerInstalledBots.js';
 import { GameLogger } from './game/GameLogger.js';
@@ -10,8 +13,7 @@ import {
     chooseStrategyMove,
     getSelectableAIStrategies,
     getStrategy,
-    getStrategyDisplayName,
-    getStrategyShortName
+    getStrategyDisplayName
 } from './game/StrategyRegistry.js';
 import {
     formatTileCoord, canPass, closingMove,
@@ -73,7 +75,7 @@ function fitOrbit() {
 }
 fitOrbit();
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -157,7 +159,7 @@ const params = {
     playerCount: 2 // Default 2 players
 };
 
-function createGeometry() {
+function createGeometry(demo = false) {
     if (goldbergMesh) {
         gameGroup.remove(goldbergMesh);
         goldbergMesh.geometry.dispose();
@@ -176,6 +178,11 @@ function createGeometry() {
     }
     if (mysteryBoxMesh) {
         gameGroup.remove(mysteryBoxMesh);
+        mysteryBoxMesh.geometry.dispose();
+        for (const material of new Set(mysteryBoxMesh.material)) {
+            material.map?.dispose();
+            material.dispose();
+        }
         mysteryBoxMesh.dispose();
         mysteryBoxMesh = null;
     }
@@ -188,7 +195,7 @@ function createGeometry() {
     vertexOwners = new Map();
     faceOwners = new Map();
 
-    const detail = mapSizes[params.mapSize];
+    const detail = mapSizes[demo ? DEMO_MAP : params.mapSize];
 
     // Calculate Hexagon Count: 10 * (v^2) - 10 where v = detail + 1
     // v=2 -> 30
@@ -317,8 +324,17 @@ function createGeometry() {
 
     // Create Mystery Boxes on Pentagons
     createMysteryBoxes();
-    world = createWorld({ connectivity, vertexOwners, faceOwners, mysteryBoxData,
-        players: gameState.players, scores: gameState.scores, log: (...args) => gameLogger.log(...args) });
+    if (demo) {
+        const presents = new Map(mysteryBoxData);
+        world = createDemoWorld(connectivity, mysteryBoxData);
+        ({ vertexOwners, faceOwners } = world);
+        for (const [f, id] of presents) if (mysteryBoxData.get(f) === false) hidePresent(id);
+        for (const [v, id] of vertexOwners) vertexInstancedMesh.setColorAt(v, world.players[id].color);
+        vertexInstancedMesh.instanceColor.needsUpdate = true;
+    } else {
+        world = createWorld({ connectivity, vertexOwners, faceOwners, mysteryBoxData,
+            players: gameState.players, scores: gameState.scores, log: (...args) => gameLogger.log(...args) });
+    }
     redrawLandscape();
 }
 
@@ -1466,6 +1482,7 @@ function hidePresent(instanceId) {
     // Hide the box
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
+    dummy.updateMatrix();
     mysteryBoxMesh.setMatrixAt(instanceId, dummy.matrix);
     mysteryBoxMesh.instanceMatrix.needsUpdate = true;
 }
@@ -1701,7 +1718,7 @@ function setPuckScale(index, scale) {
 let hoveredVertex = null;
 
 function updateHover() {
-    if (!goldbergMesh) return;
+    if (!gameState || !goldbergMesh) return;
 
     // Never show hover preview pucks while input is locked or during an AI's turn
     const activePlayer = gameState ? gameState.players[gameState.currentPlayerIndex] : null;
@@ -1968,6 +1985,8 @@ function createControlsUI(musicUrl) {
 const setupScreen = document.getElementById('setup-screen');
 const colorContainer = document.getElementById('color-container');
 const startBtn = document.getElementById('start-btn');
+const musicSelect = document.getElementById('music-select');
+for (const { title, file } of MUSIC_TRACKS) musicSelect.add(new Option(title, 'music/' + file));
 
 const defaultColors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'];
 let numPlayers = 2;
@@ -2016,137 +2035,22 @@ function updateColorPickers() {
         playerConfigs.length = numPlayers;
     }
 
-    // Main Container (Flex)
-    const container = document.createElement('div');
-    container.style.display = 'flex';
-    container.style.flexWrap = 'wrap';
-    container.style.gap = '10px';
-    container.style.justifyContent = 'center'; // Center the whole block
-    container.style.alignItems = 'center';
-    container.style.width = '100%';
-    container.style.marginBottom = '20px';
+    playerConfigs.forEach((config, i) => colorContainer.appendChild(playerCard(config, i, openPlayerSettings)));
 
-    const boxSize = '44px'; // Size for both tiles and buttons
-
-    // Render Tiles
-    playerConfigs.forEach((config, i) => {
-        const tile = document.createElement('button');
-        tile.className = 'player-tile';
-        tile.type = 'button';
-        tile.style.padding = '0';
-        tile.style.width = boxSize;
-        tile.style.height = boxSize;
-        tile.style.boxSizing = 'border-box'; // Ensure border doesn't add to size
-        tile.style.backgroundColor = config.color;
-        tile.style.borderRadius = '5px';
-        tile.style.display = 'flex';
-        tile.style.flexDirection = 'column';
-        tile.style.alignItems = 'center';
-        tile.style.justifyContent = 'center';
-        tile.style.cursor = 'pointer';
-        tile.style.border = '2px solid white';
-        tile.style.boxShadow = '2px 2px 4px rgba(0,0,0,0.5)';
-        tile.style.position = 'relative';
-
-        // Player Name (or Number)
-        const name = document.createElement('span');
-        name.innerText = `P${i + 1}`;
-        name.style.fontFamily = "'Press Start 2P', cursive";
-        name.style.fontSize = '8px';
-        name.style.color = 'white';
-        name.style.textShadow = '1px 1px 0 #000';
-        name.style.pointerEvents = 'none';
-        tile.appendChild(name);
-
-        // AI / Model Label & Tooltip
-        if (config.type === 'ai') {
-            const strat = getStrategy(config.difficulty);
-            tile.title = `P${i + 1}: ${strat ? strat.name : config.difficulty}`;
-            const aiLabel = document.createElement('span');
-            const label = strat?.kind === 'model' && strat.name.length <= 10
-                ? strat.name : getStrategyShortName(config.difficulty);
-            tile.style.width = Math.max(44, label.length * 8 + 14) + 'px';
-            name.innerText += ' AI';
-            name.style.marginBottom = '13px';
-            aiLabel.innerText = label;
-            aiLabel.style.fontFamily = "'Press Start 2P', cursive";
-            aiLabel.style.fontSize = '8px';
-            aiLabel.style.color = 'white';
-            aiLabel.style.background = 'rgba(0,0,0,.75)';
-            aiLabel.style.padding = '3px 0';
-            aiLabel.style.width = '100%';
-            aiLabel.style.textShadow = '1px 1px 0 #000';
-            aiLabel.style.position = 'absolute';
-            aiLabel.style.bottom = '2px';
-            aiLabel.style.pointerEvents = 'none';
-            tile.appendChild(aiLabel);
-        } else {
-            tile.title = `P${i + 1}: Human`;
-        }
-
-        tile.setAttribute('aria-label', tile.title);
-        tile.onclick = () => openPlayerSettings(i);
-        container.appendChild(tile);
-    });
-
-    // Add [+] Button
-    if (numPlayers < 8) {
-        const addBtn = document.createElement('button');
-        addBtn.innerText = '+';
-        addBtn.className = 'nes-btn is-primary'; // Attempt to match style if exists, or custom
-        // Custom style to match tiles
-        addBtn.style.width = boxSize;
-        addBtn.style.height = boxSize;
-        addBtn.style.boxSizing = 'border-box'; // Ensure border doesn't add to size
-        addBtn.style.padding = '0';
-        addBtn.style.display = 'flex';
-        addBtn.style.alignItems = 'center';
-        addBtn.style.justifyContent = 'center';
-        addBtn.style.fontFamily = "'Press Start 2P', cursive";
-        addBtn.style.fontSize = '16px';
-        addBtn.style.cursor = 'pointer';
-        addBtn.style.backgroundColor = '#444';
-        addBtn.style.color = '#fff';
-        addBtn.style.border = '2px solid white';
-        addBtn.style.borderRadius = '5px';
-        addBtn.style.boxShadow = '2px 2px 4px rgba(0,0,0,0.5)';
-
-        addBtn.onclick = () => {
-            numPlayers++;
+    const count = document.createElement('div');
+    count.className = 'player-count';
+    for (const delta of [1, -1]) {
+        if (numPlayers + delta < 2 || numPlayers + delta > 8) continue;
+        const button = document.createElement('button');
+        button.textContent = delta > 0 ? '+' : '-';
+        button.setAttribute('aria-label', delta > 0 ? 'Add player' : 'Remove last player');
+        button.onclick = () => {
+            numPlayers += delta;
             updateColorPickers();
         };
-        container.appendChild(addBtn);
+        count.appendChild(button);
     }
-
-    // Add [-] Button (if > 2)
-    if (numPlayers > 2) {
-        const removeBtn = document.createElement('button');
-        removeBtn.innerText = '-';
-        // Custom style to match tiles
-        removeBtn.style.width = boxSize;
-        removeBtn.style.height = boxSize;
-        removeBtn.style.boxSizing = 'border-box'; // Ensure border doesn't add to size
-        removeBtn.style.padding = '0';
-        removeBtn.style.display = 'flex';
-        removeBtn.style.alignItems = 'center';
-        removeBtn.style.justifyContent = 'center';
-        removeBtn.style.fontFamily = "'Press Start 2P', cursive";
-        removeBtn.style.fontSize = '16px';
-        removeBtn.style.cursor = 'pointer';
-        removeBtn.style.backgroundColor = '#444';
-        removeBtn.style.color = '#fff';
-        removeBtn.style.border = '2px solid white';
-        removeBtn.style.borderRadius = '5px';
-        removeBtn.style.boxShadow = '2px 2px 4px rgba(0,0,0,0.5)';
-
-        removeBtn.onclick = () => {
-            numPlayers--;
-            updateColorPickers();
-        };
-        container.appendChild(removeBtn);
-    }
-
-    colorContainer.appendChild(container);
+    colorContainer.appendChild(count);
 }
 
 function openPlayerSettings(playerIndex) {
@@ -2376,7 +2280,7 @@ function resolvePlayerName(config, index, allConfigs) {
 function startGame() {
     const mapSize = document.getElementById('map-size').value;
     const movesPerTurn = parseInt(document.getElementById('moves-per-turn').value);
-    const musicUrl = document.getElementById('music-select').value;
+    const musicUrl = musicSelect.value;
 
     const playerCount = numPlayers; // Use numPlayers directly
     const activeConfigs = playerConfigs.slice(0, playerCount);
@@ -2448,6 +2352,12 @@ function launchMatch({ mapSize = 'Medium', movesPerTurn = 3, musicUrl = '', play
 }
 
 function initGame(players, movesPerTurn, musicUrl) {
+    if (canvas.parentElement !== document.body) document.body.appendChild(canvas);
+    starfield.visible = true;
+    controls.enabled = true;
+    renderer.setClearColor(0x000000, 1);
+    gameGroup.rotation.set(0, 0, 0);
+    controls.handleResize();
     document.getElementById('impact-report').hidden = true;
     clearTimeout(impactTimer);
     const resolvedMoves = movesPerTurn || parseInt(document.getElementById('moves-per-turn').value) || 3;
@@ -2474,35 +2384,19 @@ function initGame(players, movesPerTurn, musicUrl) {
 
     createGeometry();
 
-    // Start Music
-    const availableSongs = [
-        'music/woodie_guthrie.mid'
-    ];
-
-    if (musicUrl === 'random') {
-        const playRandomSong = () => {
-            const randomSong = availableSongs[Math.floor(Math.random() * availableSongs.length)];
-            console.log(`Playing Random Song: ${randomSong}`);
-
-            audioController.load(randomSong).then(() => {
-                audioController.init().then(() => {
-                    audioController.play();
-                    const randomTempo = Math.floor(230 * (0.8 + Math.random() * 0.4));
-                    audioController.currentTempo = randomTempo;
-                    console.log(`Random Tempo: ${randomTempo}`);
-                });
-            });
+    // Unlock audio during the start gesture, including on touch devices.
+    audioController.onEnded = null;
+    if (musicUrl) {
+        const ready = audioController.init();
+        const playTrack = async () => {
+            const url = musicUrl === 'random'
+                ? 'music/' + MUSIC_TRACKS[Math.floor(Math.random() * MUSIC_TRACKS.length)].file
+                : musicUrl;
+            await ready;
+            if (await audioController.load(url)) audioController.play();
         };
-
-        audioController.onEnded = playRandomSong;
-        playRandomSong();
-    } else if (musicUrl) {
-        audioController.onEnded = null; // Disable external loop
-        audioController.load(musicUrl).then(() => {
-            audioController.init().then(() => {
-                audioController.play();
-            });
-        });
+        if (musicUrl === 'random') audioController.onEnded = playTrack;
+        playTrack();
     } else {
         audioController.stop();
     }
@@ -2682,6 +2576,7 @@ window.addEventListener('touchend', onInteractionEnd);
 let starfield;
 function createStarfield() {
     const starCount = 2000;
+    const random = createSeededRng('land-stars');
     const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(starCount * 3);
     const sizes = new Float32Array(starCount);
@@ -2689,16 +2584,16 @@ function createStarfield() {
 
     for (let i = 0; i < starCount; i++) {
         // Random position in a large sphere
-        const r = 400 + Math.random() * 400; // Distance 400-800
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
+        const r = 400 + random() * 400; // Distance 400-800
+        const theta = random() * Math.PI * 2;
+        const phi = Math.acos(2 * random() - 1);
 
         positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
         positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
         positions[i * 3 + 2] = r * Math.cos(phi);
 
-        sizes[i] = Math.random() * 2.0 + 0.5; // Size 0.5 - 2.5
-        shifts[i] = Math.random() * 100;
+        sizes[i] = random() * 2.0 + 0.5; // Size 0.5 - 2.5
+        shifts[i] = random() * 100;
     }
 
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -2811,6 +2706,28 @@ const orteliusMap = new OrteliusMapView({
     })
 });
 
+// A fixed opening position is shared by the title and the standalone demo.
+// Neither generates turns, logs or bot actions.
+const query = new URLSearchParams(location.search);
+const standalone = query.get('demo') === '1';
+const still = query.has('angle') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const startAngle = THREE.MathUtils.degToRad(Number(query.get('angle') ?? 14) || 0);
+const titleCamera = new THREE.PerspectiveCamera(32, 1, .1, 1000);
+titleCamera.position.z = 8.25;
+const demoStart = performance.now();
+if (query.get('autoplay') !== '1') {
+    if (standalone) {
+        setupScreen.style.display = 'none';
+        renderer.setClearColor(0x020416, 1);
+    } else {
+        setupScreen.style.setProperty('--stars', setupStars());
+        document.getElementById('demo-planet').appendChild(canvas);
+        starfield.visible = false;
+        controls.enabled = false;
+    }
+    createGeometry(true);
+}
+
 // Animation Loop
 function animate() {
     requestAnimationFrame(animate);
@@ -2818,9 +2735,18 @@ function animate() {
 
     // Update Starfield
     if (starfield && starfield.material.uniforms) {
-        starfield.material.uniforms.uTime.value = performance.now() / 1000;
+        starfield.material.uniforms.uTime.value = !gameState && still ? 0 : performance.now() / 1000;
     }
 
+    if (!gameState && landscape) {
+        const time = still ? 0 : (performance.now() - demoStart) / 1000;
+        gameGroup.rotation.set(-.23, startAngle + time * .058, -.06, 'XYZ');
+        if (standalone) controls.update();
+        landscape.terrain.animate(time);
+        goldbergMesh.material.userData.clock.value = time;
+        renderer.render(scene, standalone ? camera : titleCamera);
+        return;
+    }
     if (isAnimatingCamera && cameraTargetPosition) {
         // Spherical interpolation: Lerp then Normalize
         const currentDist = camera.position.length();

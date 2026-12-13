@@ -1,201 +1,188 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Music Debugger</title>
-    <link href="../fonts/retro.css" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Music debugger | Land</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='29' fill='%23ffda36'%3E♫%3C/text%3E%3C/svg%3E">
+    <link href="/fonts/retro.css" rel="stylesheet">
     <style>
+        * { box-sizing: border-box; }
         body {
-            background-color: #111;
-            color: #eee;
-            font-family: 'Press Start 2P', monospace;
-            padding: 20px;
-            line-height: 1.6;
+            margin: 0;
+            color: #fff;
+            background: #03051a radial-gradient(ellipse at top, #172565, #03051a 80%) no-repeat;
+            padding: clamp(14px, 5vh, 54px) 0;
+            min-height: 100vh;
+            font: 16px/1.5 system-ui, sans-serif;
         }
-
+        main { width: min(100% - 28px, 700px); margin: auto; }
+        header, .readout, nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        h1, button { font-family: 'Press Start 2P', monospace; font-weight: normal; }
         h1 {
-            color: #ffcc00;
-            text-shadow: 2px 2px #000;
-            margin-bottom: 20px;
+            font-size: clamp(15px, 4.6vw, 26px);
+            color: #ffda36;
+            text-shadow: 0 3px #9e5009, 3px 5px #070c27;
         }
-
-        .container {
-            max-width: 800px;
-            margin: 0 auto;
+        a { color: #bddfff; padding-block: 10px; text-underline-offset: 4px; }
+        section {
+            background: linear-gradient(#272b9a, #1b1d78);
+            padding: clamp(12px, 3vw, 24px);
+            border: 3px solid white;
+            border-radius: 10px;
+            box-shadow: inset 0 0 0 3px #595edd, 0 6px #050820;
         }
-
-        .control-panel {
-            background: #222;
-            border: 2px solid #444;
-            padding: 20px;
-            margin-bottom: 20px;
-            border-radius: 4px;
-        }
-
-        select,
+        .readout { flex-wrap: wrap; font: 15px/1.5 ui-monospace, monospace; }
+        #status { color: #ffec88; }
+        progress { display: block; width: 100%; height: 12px; margin: 10px 0 18px; accent-color: #64f3bf; }
+        #tracks, nav { display: grid; gap: 9px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         button {
-            font-family: inherit;
-            padding: 10px;
-            margin: 5px;
-            background: #000;
-            color: #fff;
-            border: 1px solid #666;
+            min-height: 48px;
+            padding: 12px;
+            color: white;
+            font-size: 11px;
+            line-height: 1.5;
+            background: #0a103d;
+            border: 2px solid #95a3ef;
+            border-radius: 5px;
+            box-shadow: 0 3px #0b103c;
             cursor: pointer;
+            touch-action: manipulation;
         }
-
-        button:hover {
-            background: #333;
-        }
-
-        button.active {
-            background: #004400;
-            border-color: #00ff00;
-        }
-
+        #tracks button { text-align: left; }
+        #tracks button::before { content: '▶'; margin-right: 12px; font-family: system-ui; }
+        button[aria-pressed="true"] { background: #ffda36; color: #11123c; border-color: #fff1ac; }
+        button:focus-visible, a:focus-visible { outline: 3px solid #66fcca; outline-offset: 2px; }
+        @media (hover: hover) { button:hover { border-color: white; } }
+        nav { margin-top: 18px; }
+        nav button { background: #344481; }
+        button:disabled { opacity: .6; cursor: default; }
+        details { margin-top: 18px; color: #c7d2fd; }
+        summary { cursor: pointer; padding-block: 10px; }
         #debug-log {
-            background: #000;
-            border: 1px solid #333;
-            padding: 10px;
-            height: 300px;
+            font: 14px/1.6 ui-monospace, monospace;
+            color: #8df7d3;
+            overflow-wrap: anywhere;
+            max-height: 180px;
             overflow-y: auto;
-            font-family: monospace;
-            font-size: 12px;
-            white-space: pre-wrap;
-            color: #0f0;
         }
-
-        .status-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 10px;
-        }
-
-        .stat {
-            color: #aaa;
-            font-size: 0.8em;
-        }
-
-        .stat span {
-            color: #fff;
+        @media (max-width: 525px) {
+            #tracks { grid-template-columns: 1fr; }
+            button { min-height: 44px; padding-block: 9px; }
+            .readout { font-size: 13px; }
         }
     </style>
 </head>
-
 <body>
-    <div class="container">
-        <h1>Music Debugger</h1>
-
-        <div class="control-panel">
-            <div class="status-row">
-                <div class="stat">Status: <span id="status">Idle</span></div>
-                <div class="stat">Tempo: <span id="tempo">---</span> BPM</div>
-                <div class="stat">Time: <span id="time">0.00</span>s</div>
+    <main>
+        <header>
+            <h1>Music debugger</h1>
+            <a href="../">Game</a>
+        </header>
+        <section aria-label="Music player">
+            <div class="readout">
+                <span id="status" role="status">Choose a track</span>
+                <span id="time">0:00 / 0:00</span>
             </div>
-
-            <select id="song-select">
-                <option value="">-- Select Song --</option>
-                <option value="woodie_guthrie.mid">Woodie Guthrie - This Land</option>
-            </select>
-
-            <br>
-            <button id="btn-load">Load</button>
-            <button id="btn-play">Play</button>
-            <button id="btn-stop">Stop</button>
-            <button id="btn-mute">Mute</button>
-        </div>
-
-        <h3>Debug Log</h3>
-        <div id="debug-log"></div>
-    </div>
+            <progress aria-label="Loop progress" value="0" max="1"></progress>
+            <div id="tracks"></div>
+            <nav aria-label="Playback">
+                <button id="btn-stop" disabled>Stop</button>
+                <button id="btn-mute">Mute</button>
+            </nav>
+        </section>
+        <details open>
+            <summary>Playback log</summary>
+            <div id="debug-log" role="log"></div>
+        </details>
+        <a href="CREDITS.md">Music credits and sources</a>
+    </main>
 
     <script type="module">
         import { AudioController } from '../src/audio/AudioController.js';
+        import { MUSIC_TRACKS } from '../src/audio/tracks.js';
 
         const audio = new AudioController();
-        const logEl = document.getElementById('debug-log');
-        const statusEl = document.getElementById('status');
-        const tempoEl = document.getElementById('tempo');
-        const timeEl = document.getElementById('time');
+        const tracks = document.querySelector('#tracks');
+        const status = document.querySelector('#status');
+        const time = document.querySelector('#time');
+        const progress = document.querySelector('progress');
+        const stop = document.querySelector('#btn-stop');
+        const mute = document.querySelector('#btn-mute');
+        const log = document.querySelector('#debug-log');
+        let request = 0;
+        let lastTempo;
 
-        // Override console.log to show in debug div
-        const originalLog = console.log;
-        const originalWarn = console.warn;
-        const originalError = console.error;
-
-        function logToDiv(type, args) {
-            const msg = args.map(a => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ');
+        function report(message) {
             const line = document.createElement('div');
-            line.textContent = `[${type}] ${msg}`;
-            if (type === 'ERROR') line.style.color = '#ff5555';
-            if (type === 'WARN') line.style.color = '#ffff55';
-            logEl.appendChild(line);
-            logEl.scrollTop = logEl.scrollHeight;
+            line.textContent = message;
+            log.append(line);
+            if (log.childElementCount > 50) log.firstElementChild.remove();
+            log.scrollTop = log.scrollHeight;
         }
 
-        console.log = (...args) => { originalLog(...args); logToDiv('INFO', args); };
-        console.warn = (...args) => { originalWarn(...args); logToDiv('WARN', args); };
-        console.error = (...args) => { originalError(...args); logToDiv('ERROR', args); };
-
-        // UI Handlers
-        document.getElementById('btn-load').onclick = async () => {
-            const url = document.getElementById('song-select').value;
-            if (!url) {
-                console.warn("No song selected");
-                return;
-            }
-
-            statusEl.textContent = "Loading...";
-            try {
-                await audio.load(url);
-                await audio.init(); // Ensure context is ready
-                statusEl.textContent = "Loaded";
-                console.log(`Loaded: ${url}`);
-                console.log(`MIDI Stats: ${audio.notes.length} notes, ${audio.totalTicks} ticks`);
-
-                // Expose internal stats
-                tempoEl.textContent = audio.baseTempo;
-            } catch (e) {
-                console.error(e);
-                statusEl.textContent = "Error";
-            }
-        };
-
-        document.getElementById('btn-play').onclick = () => {
-            if (!audio.midiData) {
-                console.warn("Load a song first!");
-                return;
-            }
-            audio.play();
-            statusEl.textContent = "Playing";
-            console.log("Playback started");
-        };
-
-        document.getElementById('btn-stop').onclick = () => {
+        function reset(message) {
+            request++;
             audio.stop();
-            statusEl.textContent = "Stopped";
-            console.log("Playback stopped");
-        };
+            status.textContent = message;
+            stop.disabled = true;
+            progress.value = 0;
+            time.textContent = '0:00 / 0:00';
+            for (const button of tracks.children) button.setAttribute('aria-pressed', 'false');
+        }
 
-        document.getElementById('btn-mute').onclick = (e) => {
-            const isMuted = audio.toggleMute();
-            e.target.textContent = isMuted ? "Unmute" : "Mute";
-            console.log(`Muted: ${isMuted}`);
-        };
-
-        // Update Loop for UI
-        setInterval(() => {
-            if (audio.isPlaying) {
-                tempoEl.textContent = Math.round(audio.currentTempo);
-                if (audio.audioContext) {
-                    timeEl.textContent = audio.audioContext.currentTime.toFixed(2);
+        for (const { title, file } of MUSIC_TRACKS) {
+            const button = document.createElement('button');
+            button.textContent = title;
+            button.setAttribute('aria-pressed', 'false');
+            button.onclick = async () => {
+                reset('Loading ' + title);
+                const id = request;
+                button.setAttribute('aria-pressed', 'true');
+                stop.disabled = false;
+                try {
+                    // Start Web Audio in the tap handler, before the network request resolves.
+                    const [, loaded] = await Promise.all([audio.init(), audio.load(file)]);
+                    if (id !== request) return;
+                    if (!loaded) throw new Error('Could not load ' + file);
+                    audio.play();
+                    lastTempo = audio.currentTempo;
+                    status.textContent = 'Playing ' + title;
+                    report(`${file} | ${audio.notes.length} notes | ${audio.totalTicks} ticks | ${lastTempo} BPM`);
+                } catch (error) {
+                    if (id !== request) return;
+                    reset('Playback failed');
+                    report(error.message);
                 }
+            };
+            tracks.append(button);
+        }
+
+        stop.onclick = () => {
+            reset('Stopped');
+            report('Playback stopped');
+        };
+        mute.onclick = () => {
+            const muted = audio.toggleMute();
+            mute.textContent = muted ? 'Unmute' : 'Mute';
+            report(muted ? 'Muted' : 'Sound on');
+        };
+
+        function clock(seconds) {
+            return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+        }
+
+        setInterval(() => {
+            if (!audio.isPlaying) return;
+            const elapsed = Math.max(0, audio.audioContext.currentTime - audio.songStartTime);
+            const length = audio.totalTicks / audio.ticksPerQuarter * 60 / audio.currentTempo;
+            time.textContent = clock(elapsed) + ' / ' + clock(length);
+            progress.value = elapsed / length;
+            if (lastTempo !== audio.currentTempo) {
+                lastTempo = audio.currentTempo;
+                report('New loop | ' + lastTempo + ' BPM');
             }
         }, 100);
-
-        console.log("Debug Page Initialized");
     </script>
 </body>
-
 </html>

@@ -3,6 +3,7 @@ export class AudioController {
         this.audioContext = null;
         this.isPlaying = false;
         this.midiData = null;
+        this.loadId = 0;
         this.currentNoteIndex = 0;
         this.baseTempo = 230; // Default BPM
         this.currentTempo = 230;
@@ -10,7 +11,7 @@ export class AudioController {
         this.lookahead = 25.0; // ms
         this.scheduleAheadTime = 0.1; // sec
         this.timerID = null;
-        this.notes = []; // Stores { note, startTicks, durationTicks }
+        this.notes = []; // Stores { note, velocity, startTicks, durationTicks }
         this.totalTicks = 0;
         this.masterGain = null;
         this.isMuted = false;
@@ -21,28 +22,36 @@ export class AudioController {
     async init() {
         if (!this.audioContext) {
             this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            this.masterGain = this.audioContext.createGain();
-            this.masterGain.connect(this.audioContext.destination);
         }
-        if (this.audioContext.state === 'suspended') {
+        if (['suspended', 'interrupted'].includes(this.audioContext.state)) {
             await this.audioContext.resume();
         }
     }
 
     async load(url) {
         this.stop();
-        if (!url) return;
+        this.midiData = null;
+        this.notes = [];
+        this.totalTicks = 0;
+        if (!url) return false;
+        const id = this.loadId;
 
         try {
             const response = await fetch(url);
             if (!response.ok) throw new Error(`Fetch failed: ${response.status}`);
             const arrayBuffer = await response.arrayBuffer();
+            if (id !== this.loadId) return false;
             this.midiData = new Uint8Array(arrayBuffer);
             this.parseMidi();
-            console.log("Music Loaded Successfully");
+            if (!this.totalTicks) throw new Error('No playable notes');
+            return true;
         } catch (e) {
-            console.error("Music Load Error:", e);
-            alert(`Music Error: ${e.message}`);
+            if (id !== this.loadId) return false;
+            this.midiData = null;
+            this.notes = [];
+            this.totalTicks = 0;
+            console.error('Could not load music', url, e);
+            return false;
         }
     }
 
@@ -55,6 +64,10 @@ export class AudioController {
         const format = this.readInt16(p); p += 2;
         const numTracks = this.readInt16(p); p += 2;
         this.ticksPerQuarter = this.readInt16(p); p += 2;
+        if (headerChunkType !== 'MThd' || headerLength !== 6 || format > 1 ||
+            !this.ticksPerQuarter || this.ticksPerQuarter >= 0x8000) {
+            throw new Error('Unsupported MIDI header');
+        }
 
         let bestTrackNotes = [];
         let maxNoteCount = -1;
@@ -65,6 +78,9 @@ export class AudioController {
             while (p < this.midiData.length) {
                 const chunkType = this.readString(p, 4); p += 4;
                 const chunkLength = this.readInt32(p); p += 4;
+                if (chunkLength < 0 || p + chunkLength > this.midiData.length) {
+                    throw new Error('Invalid MIDI chunk length');
+                }
 
                 if (chunkType === 'MTrk') {
                     const trackNotes = this.parseTrack(p, chunkLength);
@@ -130,6 +146,7 @@ export class AudioController {
                 if (velocity > 0) {
                     trackNotes.push({
                         note: note,
+                        velocity,
                         startTicks: currentTicks,
                         durationTicks: 0
                     });
@@ -182,10 +199,12 @@ export class AudioController {
             return;
         }
 
-        // 1. Find min start tick (Leading Silence)
+        // Normalize quiet MIDI exports without flattening the dynamics of each part.
         let minTick = this.notes[0].startTicks;
+        this.maxVelocity = 1;
         this.notes.forEach(n => {
             if (n.startTicks < minTick) minTick = n.startTicks;
+            this.maxVelocity = Math.max(this.maxVelocity, n.velocity);
         });
 
         // 2. Trim Silence
@@ -234,27 +253,29 @@ export class AudioController {
         return { value, bytesRead };
     }
 
-    play() {
-        if (this.isPlaying) return;
+    play(tempo = this.baseTempo) {
+        if (this.isPlaying || !this.audioContext || !this.totalTicks) return;
+        this.masterGain = this.audioContext.createGain();
+        this.masterGain.gain.value = this.isMuted ? 0 : 1;
+        this.masterGain.connect(this.audioContext.destination);
         this.isPlaying = true;
         this.currentNoteIndex = 0;
-        this.currentTempo = 230; // Start at 230 BPM
+        this.currentTempo = tempo;
         this.songStartTime = undefined;
         this.scheduler();
     }
 
     stop() {
+        this.loadId++;
         this.isPlaying = false;
         if (this.timerID) {
             clearTimeout(this.timerID);
             this.timerID = null;
         }
         if (this.masterGain) {
-            this.masterGain.gain.cancelScheduledValues(this.audioContext.currentTime);
-            this.masterGain.gain.setValueAtTime(0, this.audioContext.currentTime);
-            if (!this.isMuted) {
-                this.masterGain.gain.setTargetAtTime(1, this.audioContext.currentTime + 0.1, 0.1);
-            }
+            // Scheduled tones from this song must stay silent after the next play.
+            this.masterGain.disconnect();
+            this.masterGain = null;
         }
     }
 
@@ -270,7 +291,7 @@ export class AudioController {
             const noteTime = this.songStartTime + (note.startTicks * secondsPerTick);
 
             if (noteTime < this.audioContext.currentTime + this.scheduleAheadTime) {
-                this.playTone(note.note, noteTime, note.durationTicks * secondsPerTick);
+                this.playTone(note.note, noteTime, note.durationTicks * secondsPerTick, note.velocity);
                 this.currentNoteIndex++;
             } else {
                 break;
@@ -279,20 +300,17 @@ export class AudioController {
 
         // Loop Logic
         if (this.currentNoteIndex >= this.notes.length && this.notes.length > 0) {
-            // Check for external onEnded callback (for Random Mode)
-            if (this.onEnded) {
-                this.isPlaying = false;
-                this.onEnded();
-                return; // Stop scheduling this track
-            }
-
-            // Internal Loop Logic (Default)
-            // Calculate when the current loop ends
             const loopDuration = this.totalTicks * secondsPerTick;
             const loopEndTime = this.songStartTime + loopDuration;
 
-            // If we are close to the end of the loop, schedule the next loop
-            if (loopEndTime < this.audioContext.currentTime + this.scheduleAheadTime) {
+            if (this.onEnded) {
+                // Scheduling the final note can precede its release by several seconds.
+                if (this.audioContext.currentTime >= loopEndTime) {
+                    this.stop();
+                    this.onEnded();
+                    return;
+                }
+            } else if (loopEndTime < this.audioContext.currentTime + this.scheduleAheadTime) {
                 // Update Start Time for next loop
                 this.songStartTime = loopEndTime;
                 this.currentNoteIndex = 0;
@@ -301,11 +319,7 @@ export class AudioController {
                 const change = Math.random() < 0.5 ? -20 : 20;
                 this.currentTempo += change;
 
-                // Clamp tempo to reasonable limits (e.g., 60 - 400)
-                if (this.currentTempo < 60) this.currentTempo = 60;
-                if (this.currentTempo > 400) this.currentTempo = 400;
-
-                console.log(`Looping! New Tempo: ${this.currentTempo} BPM`);
+                this.currentTempo = Math.max(this.baseTempo - 40, Math.min(this.baseTempo + 40, this.currentTempo));
             }
         }
 
@@ -314,7 +328,8 @@ export class AudioController {
         }
     }
 
-    playTone(midiNote, time, duration) {
+    playTone(midiNote, time, duration, velocity) {
+        if (duration <= 0) return;
         const osc = this.audioContext.createOscillator();
         const gain = this.audioContext.createGain();
 
@@ -327,8 +342,12 @@ export class AudioController {
         osc.start(time);
         osc.stop(time + duration);
 
-        gain.gain.setValueAtTime(0.1, time);
-        gain.gain.exponentialRampToValueAtTime(0.01, time + duration - 0.01);
+        // A short attack and release soften clicks. Keep the bass behind the lead.
+        const peak = 0.09 * velocity / this.maxVelocity;
+        gain.gain.setValueAtTime(0, time);
+        gain.gain.linearRampToValueAtTime(peak, time + Math.min(0.004, duration / 4));
+        gain.gain.exponentialRampToValueAtTime(peak * 0.1, time + duration * 0.95);
+        gain.gain.linearRampToValueAtTime(0, time + duration);
     }
 
     toggleMute() {

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && cp -r music dist/ && cp -r images dist/ && cp -r rules dist/ && cp -r changes dist/ && cp CHANGES.md dist/",
+    "build": "vite build && cp music/*.mid music/CREDITS.md dist/music/ && cp -r images dist/ && cp -r rules dist/ && cp -r changes dist/ && cp CHANGES.md dist/",
     "preview": "vite preview",
     "test": "vitest",
     "sim": "node scripts/run_ai_tournament.mjs"

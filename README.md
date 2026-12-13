@@ -4,6 +4,12 @@ A 3D strategy game played on a spherical world.
 
 [**Play Demo**](https://alexpach.github.io/land/)
 
+## Title screen and screenshots
+
+The title screen uses a fixed four-player [demo world](src/game/DemoWorld.js). Open [the full globe](./?demo=1) from a running copy of the game to orbit and zoom without menus. Add `&angle=14` to freeze the globe and wildlife at the opening angle, or set another longitude in degrees. Use `?angle=14` on its own to freeze the title screen. Starting a match generates a fresh board.
+
+The music note beside Music opens the [music debugger](music/). See [music credits](music/CREDITS.md) for track sources.
+
 ## Overview
 
 "Land" is a turn-based strategy game where players compete to capture territory on a Goldberg Polyhedron (a sphere made of hexagons and pentagons). Players place "pucks" on the vertices of the grid to surround and capture tiles.

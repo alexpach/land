@@ -293,8 +293,6 @@ function drawMarker(ctx, kind, x, y, size, opening) {
         ctx.fill();
     };
     if (kind === 'scope') {
-        disk('#b6ffff', .7, .16);
-        disk('#127daa', .57, .16);
         ctx.fillStyle = '#f9f9db';
         ctx.fillRect(-.18, -.83, .33, 1.1);
         ctx.fillRect(-.18, -.86, .8, .38);

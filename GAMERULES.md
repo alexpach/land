@@ -4,7 +4,7 @@ Surround tiles on a globe with your pucks. Each tile you own scores one point. T
 
 ## Taking a turn
 
-Choose 2 to 8 human or AI players. Each turn starts with 1 to 9 moves, normally 3. Drag the globe to rotate and scroll or pinch to zoom. Switch to **MAP** for a flat view and drag to pan. **LOG** shows moves and periscope sightings and lets you download the game as JSON.
+Choose 2 to 8 human or AI players. In match setup, select 1 to 6 moves per turn, normally 3. Drag the globe to rotate and scroll or pinch to zoom. Switch to **MAP** for a flat view and drag to pan. **LOG** shows moves and periscope sightings and lets you download the game as JSON.
 
 - **Place** a puck on an empty corner for one move. Tap it again this turn to undo if it touches none of your land.
 - **Steal** a vulnerable opponent puck for one move. The corner becomes empty. Placing your own puck there costs another move. A puck touching any of its owner's land is protected from stealing.

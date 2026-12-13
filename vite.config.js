@@ -38,6 +38,11 @@ function readJsonBody(req) {
 
 export default defineConfig({
     base: '/land/', // Repo name
+    build: {
+        rollupOptions: {
+            input: { game: 'index.html', music: 'music/index.html' }
+        }
+    },
     plugins: [
         {
             name: 'serve-static-root',

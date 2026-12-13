@@ -50,10 +50,6 @@ function silo(root, color) {
 }
 
 function periscope(root) {
-    for (const r of [.25, .39]) {
-        const ring = part(root, new THREE.TorusGeometry(r, .018, 4, 28), 0x84efff, 0, .034, 0, false);
-        ring.rotation.x = Math.PI / 2;
-    }
     part(root, new THREE.CylinderGeometry(.075, .085, .36, 10), 0x384354, 0, .21, 0);
     part(root, new THREE.CylinderGeometry(.081, .081, .075, 10), 0xffc933, 0, .29, 0);
     part(root, new THREE.BoxGeometry(.33, .17, .17), 0xf5f4e0, .08, .43, 0);

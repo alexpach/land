@@ -7,6 +7,7 @@ import { createWorld, advanceFleet, periscopes, claimTile, resolveStrike, winnin
 import { BAKEOFF_ENTRANTS, BUILTIN_STRATEGIES, DEFAULT_AI_STRATEGY, isLegalMove, dispatchStrategyMove, getSelectableAIStrategies, registerDiscoveredBotModules, registerStrategyModule, unregisterStrategy } from './game/StrategyRegistry.js';
 import { landscapeType, buildLandscape, flightPath } from './ui/Landscape.js';
 import * as astra63 from './game/bots/astra-6-3-high.js';
+import { createDemoWorld, DEMO_MAP } from './game/DemoWorld.js';
 
 function setup(count = 2) {
     const { connectivity } = getBoard();
@@ -22,6 +23,33 @@ function setup(count = 2) {
 }
 
 describe('Land 2.0', () => {
+    it('builds a repeatable four-player demo with every landscape and visible wildlife', () => {
+        const { connectivity } = getBoard(DEMO_MAP);
+        const presents = new Map();
+        connectivity.faces.forEach((face, f) => {
+            if (face.type === 'pentagon') presents.set(f, presents.size);
+        });
+        const demo = createDemoWorld(connectivity, new Map(presents));
+        const again = createDemoWorld(connectivity, new Map(presents));
+        expect(demo.players).toHaveLength(4);
+        expect(new Set(demo.faceOwners.values()).size).toBe(4);
+        expect(demo.faceOwners).toEqual(again.faceOwners);
+        expect(demo.vertexOwners).toEqual(again.vertexOwners);
+        expect(demo.silos.size).toBeGreaterThan(0);
+        expect(demo.silos.size).toBeLessThan(presents.size);
+        for (const f of demo.silos) expect(demo.mysteryBoxData.get(f)).toBe(false);
+        expect(periscopes(demo).size).toBeGreaterThan(0);
+        for (const f of demo.fallout) {
+            expect(demo.faceOwners.has(f)).toBe(false);
+            for (const v of connectivity.faces[f].indices) expect(demo.vertexOwners.has(v)).toBe(false);
+        }
+        const land = buildLandscape(demo);
+        const types = connectivity.faces.map((_, f) => landscapeType(demo, f, land.regions));
+        expect(new Set(types)).toEqual(new Set(['peak', 'hill', 'grove', 'water', 'silo', 'crater']));
+        expect(land.terrain.herds).toBeGreaterThan(0);
+        land.dispose();
+    });
+
     it('transfers the actual silo, respects ownership, and scars only the target forever', () => {
         const w = setup();
         const source = [...w.mysteryBoxData.keys()][0];

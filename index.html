@@ -5,9 +5,10 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/png" href="./images/book_icon.png" />
   <script type="module" src="/src/main.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, viewport-fit=cover" />
   <title>Land Game</title>
   <link href="/fonts/retro.css" rel="stylesheet">
+  <link href="/src/ui/Setup.css" rel="stylesheet">
   <style>
     body {
       margin: 0;
@@ -62,75 +63,6 @@
       box-shadow: 4px 4px 0px black;
     }
 
-    #setup-screen {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: rgba(0, 0, 0, 0.85);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      color: white;
-      z-index: 2000;
-    }
-
-    .setup-container {
-      background-color: #202080;
-      /* Classic RPG Blue */
-      padding: 40px 40px 20px 40px;
-      border: 4px solid white;
-      border-radius: 8px;
-      box-shadow: 8px 8px 0px #000000;
-      text-align: center;
-      min-width: 400px;
-      image-rendering: pixelated;
-    }
-
-    h1 {
-      margin-top: 0;
-      color: #ffcc00;
-      /* Gold */
-      text-shadow: 4px 4px #000000;
-      font-size: 24px;
-      line-height: 1.5;
-      margin-bottom: 30px;
-    }
-
-    .control-group {
-      margin-bottom: 25px;
-      text-align: left;
-      flex: 1;
-      /* Allow growing in row */
-    }
-
-    .row-group {
-      display: flex;
-      gap: 20px;
-      width: 100%;
-    }
-
-    .icon-btn {
-      background: #333;
-      color: white;
-      border: 2px solid white;
-      width: 40px;
-      height: 40px;
-      font-family: 'Press Start 2P', cursive;
-      font-size: 16px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 2px 2px 0px black;
-    }
-
-    .icon-btn:hover {
-      background: #555;
-    }
-
     label {
       display: block;
       margin-bottom: 10px;
@@ -161,91 +93,6 @@
       background-repeat: no-repeat;
       background-position: right 10px center;
       background-size: 12px;
-    }
-
-    input[type="number"] {
-      width: 100%;
-      height: 50px;
-      padding: 10px;
-      font-family: 'Press Start 2P', cursive;
-      font-size: 12px;
-      line-height: 1.5;
-      box-sizing: border-box;
-      background: #000000;
-      color: #ffffff;
-      border: 2px solid #ffffff;
-      border-radius: 0;
-      outline: none;
-      box-shadow: inset 2px 2px 0px rgba(0, 0, 0, 0.5);
-    }
-
-    .players-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 20px;
-      margin-top: 20px;
-    }
-
-    .color-pickers {
-      display: flex;
-      gap: 15px;
-      margin-top: 10px;
-      /* justify-content: center; Removed for left align */
-    }
-
-    .color-picker-wrapper {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .color-picker-wrapper span {
-      font-size: 10px;
-    }
-
-    input[type="color"] {
-      border: 2px solid white;
-      width: 40px;
-      height: 40px;
-      cursor: pointer;
-      background: none;
-      padding: 0;
-    }
-
-    .action-buttons {
-      display: flex;
-      gap: 10px;
-      align-items: flex-end;
-    }
-
-    #rules-btn {
-      background: #000 url('images/book_icon.png') no-repeat center center;
-      background-size: 36px 36px;
-      color: transparent;
-      /* Hide emoji */
-      border: 2px solid white;
-      width: 44px;
-      /* Match player icon width */
-      height: 44px;
-      /* Match player icon height */
-      cursor: pointer;
-      box-shadow: 4px 4px 0px #000000;
-      transition: transform 0.1s, box-shadow 0.1s;
-      image-rendering: pixelated;
-      box-sizing: border-box;
-    }
-
-    #rules-btn:hover {
-      background-color: #666;
-      transform: translate(2px, 2px);
-      box-shadow: 2px 2px 0px #000000;
-    }
-
-    #rules-btn:active {
-      transform: translate(4px, 4px);
-      box-shadow: 0px 0px 0px #000000;
     }
 
     #menu-btn {
@@ -356,68 +203,6 @@
     #rules-content li { margin-bottom: 12px; }
     #rules-dialog form { flex: none; }
 
-    button#start-btn {
-      background: #ff0000;
-      /* Mario Red */
-      color: white;
-      border: 2px solid white;
-      padding: 0 20px;
-      /* Reduce padding to fit height */
-      font-size: 14px;
-      /* Slightly smaller font */
-      font-family: 'Press Start 2P', cursive;
-      cursor: pointer;
-      text-transform: uppercase;
-      box-shadow: 4px 4px 0px #000000;
-      transition: transform 0.1s, box-shadow 0.1s;
-      height: 44px;
-      /* Match player icon height */
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-
-    button#start-btn:hover {
-      background: #ff4444;
-      transform: translate(2px, 2px);
-      box-shadow: 2px 2px 0px #000000;
-    }
-
-    button#start-btn:active {
-      transform: translate(4px, 4px);
-      box-shadow: 0px 0px 0px #000000;
-    }
-
-    button#tournament-btn {
-      background: #233047;
-      color: #ffcc00;
-      border: 2px solid white;
-      padding: 0 14px;
-      font-size: 11px;
-      font-family: 'Press Start 2P', cursive;
-      cursor: pointer;
-      text-transform: uppercase;
-      box-shadow: 4px 4px 0px #000000;
-      transition: transform 0.1s, box-shadow 0.1s;
-      height: 44px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-
-    button#tournament-btn:hover {
-      background: #334768;
-      transform: translate(2px, 2px);
-      box-shadow: 2px 2px 0px #000000;
-    }
-
-    button#tournament-btn:active {
-      transform: translate(4px, 4px);
-      box-shadow: 0px 0px 0px #000000;
-    }
-
     #error-overlay {
       position: absolute;
       top: 0;
@@ -499,80 +284,6 @@
       #game-ui { font-size: 9px; line-height: 1.38; }
     }
 
-    /* Mobile Responsiveness */
-    @media (max-width: 600px) {
-      .setup-container {
-        min-width: 0;
-        /* Override the 400px min-width */
-        width: 85%;
-        padding: 20px;
-        margin: 0 auto;
-        /* Ensure centering */
-      }
-
-      h1 {
-        font-size: 18px;
-        margin-bottom: 20px;
-      }
-
-      label {
-        font-size: 10px;
-      }
-
-      select,
-      input[type="number"] {
-        height: 40px;
-        font-size: 10px;
-      }
-
-      .color-pickers {
-        flex-wrap: wrap;
-        /* Allow wrapping on small screens */
-      }
-
-      .players-row {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-      }
-
-      button#start-btn,
-      button#tournament-btn {
-        padding: 15px;
-        font-size: 12px;
-        width: 100%;
-        /* Full width on mobile */
-        height: auto;
-      }
-
-      .action-buttons {
-        width: 100%;
-        flex-wrap: wrap;
-      }
-
-      #rules-btn {
-        width: 50px;
-        /* Slightly smaller on mobile */
-        height: auto;
-        aspect-ratio: 1;
-      }
-
-    }
-
-    @media (max-height: 500px) {
-      #setup-screen {
-        overflow-y: auto;
-        display: block;
-        /* Allow scrolling */
-        padding: 20px 0;
-        /* Add vertical padding to container */
-      }
-
-      .setup-container {
-        margin: 0 auto;
-        /* Center horizontally */
-      }
-    }
   </style>
 </head>
 
@@ -599,58 +310,51 @@
       overlay.innerText += `Promise Rejection: ${event.reason}\n\n`;
     });
   </script>
-  <div id="setup-screen">
-    <div class="setup-container">
-      <h1>The Game of Land</h1>
-
-      <div class="row-group">
-        <div class="control-group">
-          <label>Map Size</label>
-          <select id="map-size">
-            <option value="Small">Small</option>
-            <option value="Medium" selected>Medium</option>
-            <option value="Large">Large</option>
-            <option value="Extra-Large">Extra Large</option>
-            <option value="XXL">XXL</option>
-          </select>
+  <main id="setup-screen">
+    <div class="setup-stage">
+      <div id="demo-planet" aria-hidden="true"></div>
+      <div class="setup-container">
+        <h1>The Game of Land</h1>
+        <div class="setup-choices">
+          <div>
+            <label for="map-size">Map Size</label>
+            <select id="map-size">
+              <option>Small</option>
+              <option selected>Medium</option>
+              <option>Large</option>
+              <option value="Extra-Large">Extra Large</option>
+              <option>XXL</option>
+            </select>
+          </div>
+          <div>
+            <label for="moves-per-turn">Moves/Turn</label>
+            <select id="moves-per-turn">
+              <option>1</option><option>2</option><option selected>3</option>
+              <option>4</option><option>5</option><option>6</option>
+            </select>
+          </div>
+          <div class="music-choice">
+            <label for="music-select">Music</label>
+            <a href="music/" title="Listen to music" aria-label="Listen to music">♫</a>
+            <select id="music-select">
+              <option value="" selected>Off</option>
+              <option value="random">Shuffle</option>
+            </select>
+          </div>
         </div>
-
-        <div class="control-group">
-          <label>Moves/Turn</label>
-          <input type="number" id="moves-per-turn" value="3" min="1" max="9">
-        </div>
-      </div>
-
-      <div class="control-group">
-        <label>Music</label>
-        <select id="music-select">
-          <option value="" selected>None</option>
-          <option value="music/woodie_guthrie.mid">Woodie Guthrie - This Land</option>
-        </select>
-      </div>
-
-      <div style="text-align: left; margin-bottom: 10px;">
-        <label>Players</label>
-      </div>
-
-      <div class="players-row">
-        <div id="color-container" class="color-pickers" style="margin-top: 0;">
-          <!-- Dynamic Color Pickers & Buttons -->
-        </div>
-
+        <section aria-labelledby="players-title">
+          <h2 id="players-title">Players</h2>
+          <div id="color-container"></div>
+        </section>
         <div class="action-buttons">
-          <button id="rules-btn" title="Game Rules" aria-label="Game Rules" aria-haspopup="dialog"></button>
-          <button id="tournament-btn" title="Run AI Round-Robin Tournament">Tournament</button>
+          <button id="rules-btn" title="Game Rules" aria-label="Game Rules" aria-haspopup="dialog"><img src="./images/book_icon.png" alt=""></button>
+          <button id="tournament-btn" title="Run AI Round-Robin Tournament">AI Tournament</button>
           <button id="start-btn">Start Game</button>
         </div>
       </div>
-
-      <div style="margin-top: 40px; font-size: 0.6em; color: #888; text-align: center;">
-        <a href="changes/" style="color: #888; text-decoration: none; cursor: pointer;">v2.0.0</a> &copy; 2025 Alex
-        Pachikov. All rights reserved.
-      </div>
+      <footer><a href="changes/">v2.0.0</a> &copy; 2025 Alex Pachikov. All rights reserved.</footer>
     </div>
-  </div>
+  </main>
   <button id="menu-btn" title="Game Menu" aria-label="Game Menu" aria-haspopup="dialog">☰</button>
   <dialog id="pause-menu" aria-labelledby="pause-title">
     <h2 id="pause-title">PAUSED</h2>
