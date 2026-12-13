@@ -6,6 +6,7 @@ import { AudioController } from './audio/AudioController.js';
 import './game/registerInstalledBots.js';
 import { GameLogger } from './game/GameLogger.js';
 import {
+    DEFAULT_AI_STRATEGY,
     chooseStrategyMove,
     getSelectableAIStrategies,
     getStrategy,
@@ -1983,12 +1984,11 @@ const colorPalette = [
 function initPlayerConfigs() {
     playerConfigs.length = 0;
     for (let i = 0; i < numPlayers; i++) {
-        // Default P2 to AI-Hard
         if (i === 1) {
             playerConfigs.push({
                 color: defaultColors[i] || colorPalette[i % colorPalette.length],
                 type: 'ai',
-                difficulty: 'hard'
+                difficulty: DEFAULT_AI_STRATEGY
             });
         } else {
             playerConfigs.push({
@@ -2030,8 +2030,10 @@ function updateColorPickers() {
 
     // Render Tiles
     playerConfigs.forEach((config, i) => {
-        const tile = document.createElement('div');
+        const tile = document.createElement('button');
         tile.className = 'player-tile';
+        tile.type = 'button';
+        tile.style.padding = '0';
         tile.style.width = boxSize;
         tile.style.height = boxSize;
         tile.style.boxSizing = 'border-box'; // Ensure border doesn't add to size
@@ -2061,10 +2063,18 @@ function updateColorPickers() {
             const strat = getStrategy(config.difficulty);
             tile.title = `P${i + 1}: ${strat ? strat.name : config.difficulty}`;
             const aiLabel = document.createElement('span');
-            aiLabel.innerText = strat && strat.kind === 'model' ? getStrategyShortName(strat.id) : 'AI';
+            const label = strat?.kind === 'model' && strat.name.length <= 10
+                ? strat.name : getStrategyShortName(config.difficulty);
+            tile.style.width = Math.max(44, label.length * 8 + 14) + 'px';
+            name.innerText += ' AI';
+            name.style.marginBottom = '13px';
+            aiLabel.innerText = label;
             aiLabel.style.fontFamily = "'Press Start 2P', cursive";
-            aiLabel.style.fontSize = '6px';
-            aiLabel.style.color = strat && strat.kind === 'model' ? '#88ff88' : '#ffcc00';
+            aiLabel.style.fontSize = '8px';
+            aiLabel.style.color = 'white';
+            aiLabel.style.background = 'rgba(0,0,0,.75)';
+            aiLabel.style.padding = '3px 0';
+            aiLabel.style.width = '100%';
             aiLabel.style.textShadow = '1px 1px 0 #000';
             aiLabel.style.position = 'absolute';
             aiLabel.style.bottom = '2px';
@@ -2074,6 +2084,7 @@ function updateColorPickers() {
             tile.title = `P${i + 1}: Human`;
         }
 
+        tile.setAttribute('aria-label', tile.title);
         tile.onclick = () => openPlayerSettings(i);
         container.appendChild(tile);
     });
@@ -2159,7 +2170,8 @@ function openPlayerSettings(playerIndex) {
     content.style.padding = '20px';
     content.style.borderRadius = '10px';
     content.style.border = '2px solid white';
-    content.style.width = 'min(360px, 92vw)';
+    content.style.boxSizing = 'border-box';
+    content.style.width = 'min(400px, 94vw)';
     content.style.maxHeight = '90vh';
     content.style.overflowY = 'auto';
     content.style.textAlign = 'center';
@@ -2196,69 +2208,53 @@ function openPlayerSettings(playerIndex) {
     });
     content.appendChild(colorGrid);
 
-    // Type Selection
     const typeLabel = document.createElement('div');
-    typeLabel.innerText = "Player Type:";
-    typeLabel.style.marginBottom = '10px';
+    typeLabel.innerText = 'Player Type';
     typeLabel.style.fontSize = '12px';
     content.appendChild(typeLabel);
 
     const typeGrid = document.createElement('div');
-    typeGrid.style.display = 'grid';
-    typeGrid.style.gridTemplateColumns = 'repeat(2, 1fr)'; // 2x2 grid
-    typeGrid.style.gap = '10px';
-    typeGrid.style.marginBottom = '20px';
-
-    const builtinLabels = {
-        easy: 'AI - EASY',
-        medium: 'AI - MED',
-        hard: 'AI - HARD'
-    };
-    const aiStrategies = getSelectableAIStrategies();
-    const typeOptions = [
-        { label: 'HUMAN', type: 'human', difficulty: null, kind: 'human' },
-        ...aiStrategies.map(s => ({
-            label: s.kind === 'builtin' ? (builtinLabels[s.id] || s.name) : s.name,
-            type: 'ai',
-            difficulty: s.id,
-            kind: s.kind
-        }))
-    ];
-
-    typeOptions.forEach(opt => {
-        const btn = document.createElement('button');
-        btn.innerText = opt.label;
-        btn.style.fontFamily = "'Press Start 2P', cursive";
-        btn.style.fontSize = opt.kind === 'model' ? '8px' : '10px';
-        btn.style.lineHeight = '1.35';
-        btn.style.padding = '10px 6px';
-        btn.style.cursor = 'pointer';
-        btn.style.border = opt.kind === 'model' ? '2px solid #88ff88' : '2px solid white';
-        btn.style.backgroundColor = '#444';
-        btn.style.color = '#fff';
-
-        // Highlight if selected
-        const isSelected = (config.type === opt.type && config.difficulty === opt.difficulty);
-        if (isSelected) {
-            btn.style.backgroundColor = '#fff';
-            btn.style.color = '#000';
-        }
-
-        btn.onclick = () => {
-            config.type = opt.type;
-            config.difficulty = opt.difficulty;
-
-            // Update UI
-            Array.from(typeGrid.children).forEach(b => {
-                b.style.backgroundColor = '#444';
-                b.style.color = '#fff';
-            });
-            btn.style.backgroundColor = '#fff';
-            btn.style.color = '#000';
-        };
-        typeGrid.appendChild(btn);
-    });
+    typeGrid.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0 20px';
     content.appendChild(typeGrid);
+
+    const levelLabel = document.createElement('label');
+    levelLabel.htmlFor = 'ai-level';
+    levelLabel.textContent = 'AI Level';
+    const level = document.createElement('select');
+    level.id = levelLabel.htmlFor;
+    level.style.marginBottom = '20px';
+    level.style.fontSize = 'clamp(9px, 2.6vw, 12px)';
+    const builtinLabels = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+    for (const strategy of getSelectableAIStrategies()) {
+        level.add(new Option(builtinLabels[strategy.id] ?? strategy.name, strategy.id));
+    }
+    level.value = config.difficulty ?? DEFAULT_AI_STRATEGY;
+    level.onchange = () => { config.difficulty = level.value; };
+    content.append(levelLabel, level);
+
+    function selectType(type) {
+        const ai = type === 'ai';
+        config.type = type;
+        config.difficulty = ai ? level.value : null;
+        levelLabel.style.display = ai ? 'block' : 'none';
+        level.hidden = !ai;
+        for (const button of typeGrid.children) {
+            const active = button.value === type;
+            button.setAttribute('aria-pressed', String(active));
+            button.style.backgroundColor = active ? '#fff' : '#444';
+            button.style.color = active ? '#000' : '#fff';
+        }
+    }
+
+    for (const type of ['human', 'ai']) {
+        const button = document.createElement('button');
+        button.value = type;
+        button.textContent = type.toUpperCase();
+        button.style.cssText = 'font:12px "Press Start 2P",cursive; padding:12px; cursor:pointer; border:2px solid white';
+        button.onclick = () => selectType(type);
+        typeGrid.appendChild(button);
+    }
+    selectType(config.type);
 
     // Close Button
     const closeBtn = document.createElement('button');
@@ -2424,7 +2420,7 @@ function launchMatch({ mapSize = 'Medium', movesPerTurn = 3, musicUrl = '', play
         color: p.color instanceof THREE.Color ? p.color : new THREE.Color(p.color || colorPalette[i % colorPalette.length]),
         lastPuckIndex: null,
         type: p.type || 'human',
-        difficulty: p.difficulty || 'medium',
+        difficulty: p.type === 'ai' ? p.difficulty || DEFAULT_AI_STRATEGY : null,
         torpedoes: 0
     }));
 
@@ -2620,9 +2616,9 @@ window.__landGame = {
     const q = new URLSearchParams(window.location.search);
     if (q.get('autoplay') !== '1') return;
     const parsePlayer = (spec, idx) => {
-        const [rawType, rawDiff] = String(spec || 'ai:medium').split(':');
+        const [rawType, rawDiff] = String(spec || 'ai').split(':');
         const type = rawType === 'human' ? 'human' : 'ai';
-        const difficulty = rawDiff || 'medium';
+        const difficulty = type === 'ai' ? rawDiff || DEFAULT_AI_STRATEGY : null;
         const strat = type === 'ai' ? getStrategy(difficulty) : null;
         return {
             name: type === 'ai'

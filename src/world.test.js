@@ -4,8 +4,9 @@ import { buildBoardGraph } from './game/AIEngine.js';
 import { canPass, closingMove, computeEnclosedCaptures } from './game/GameEngine.js';
 import { createSeededRng, getBoard, runSimulatedMatch } from './game/TournamentEngine.js';
 import { createWorld, advanceFleet, periscopes, claimTile, resolveStrike, winningScore, worldEnd } from './game/World.js';
-import { isLegalMove, dispatchStrategyMove, getSelectableAIStrategies, registerDiscoveredBotModules, registerStrategyModule, unregisterStrategy } from './game/StrategyRegistry.js';
+import { BAKEOFF_ENTRANTS, BUILTIN_STRATEGIES, DEFAULT_AI_STRATEGY, isLegalMove, dispatchStrategyMove, getSelectableAIStrategies, registerDiscoveredBotModules, registerStrategyModule, unregisterStrategy } from './game/StrategyRegistry.js';
 import { landscapeType, buildLandscape, flightPath } from './ui/Landscape.js';
+import * as astra63 from './game/bots/astra-6-3-high.js';
 
 function setup(count = 2) {
     const { connectivity } = getBoard();
@@ -161,13 +162,39 @@ describe('Land 2.0', () => {
         }
     });
 
-    it('gives all eleven strategies the same launch and full-board pass choices', () => {
+    it('lets Astra 6.3 take a loaded silo before spending a shot on it', () => {
+        const w = setup();
+        const [source, target] = w.mysteryBoxData.keys();
+        w.rng = () => .9;
+        claimTile(w, 0, source);
+        claimTile(w, 1, target);
+        // After earlier strikes, only two gaps remain around the rival silo.
+        const [a, b, ...rim] = w.connectivity.faces[target].indices;
+        for (const v of rim) w.vertexOwners.set(v, 0);
+        for (const v of [a, b]) w.vertexOwners.delete(v);
+        registerStrategyModule(DEFAULT_AI_STRATEGY, astra63);
+        try {
+            const choose = movesRemaining => dispatchStrategyMove(DEFAULT_AI_STRATEGY,
+                { ...w, world: w, playerId: 0, movesRemaining });
+            const first = choose(2);
+            expect(first.isLegal).toBe(true);
+            expect([a, b]).toContain(first.move);
+            w.vertexOwners.set(first.move, 0);
+            expect(choose(1).move).toBe(first.move === a ? b : a);
+        } finally {
+            unregisterStrategy(DEFAULT_AI_STRATEGY);
+        }
+    });
+
+    it('gives every installed strategy the same launch and full-board pass choices', () => {
         const modules = import.meta.glob('./game/bots/*.js', { eager: true });
         const installed = Object.fromEntries(Object.entries(modules).map(([key, mod]) => [key.replace('./game/', './'), mod]));
         registerDiscoveredBotModules(installed);
         const entries = getSelectableAIStrategies();
         try {
-            expect(entries).toHaveLength(11);
+            expect(entries).toHaveLength(BUILTIN_STRATEGIES.length + BAKEOFF_ENTRANTS.length);
+            expect(entries.find(s => s.id === DEFAULT_AI_STRATEGY)).toMatchObject({ name: 'Astra 6.3' });
+            expect(entries.some(s => s.id === 'astra-6-2-high')).toBe(true);
             for (const { id } of entries) {
                 const w = setup();
                 const source = [...w.mysteryBoxData.keys()][0];

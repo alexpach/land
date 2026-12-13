@@ -13,6 +13,7 @@ import { chooseAIMove } from './AIEngine.js';
 import { canPass, getPlayerValidMoves, isPuckProtected } from './GameEngine.js';
 
 export const DEFAULT_BOT_BUDGET_MS = 100;
+export const DEFAULT_AI_STRATEGY = 'astra-6-3-high';
 
 export const BUILTIN_STRATEGIES = Object.freeze([
     { id: 'easy', name: 'AI - Easy', shortName: 'EASY', kind: 'builtin', defaultInTournament: false },
@@ -21,6 +22,7 @@ export const BUILTIN_STRATEGIES = Object.freeze([
 ]);
 
 export const BAKEOFF_ENTRANTS = Object.freeze([
+    { id: DEFAULT_AI_STRATEGY, name: 'Astra 6.3', shortName: 'A6.3', modulePath: './bots/astra-6-3-high.js', kind: 'model' },
     { id: 'sol-6-2-high', name: 'Sol 6.2 High', shortName: 'SOL', modulePath: './bots/sol-6-2-high.js', kind: 'model' },
     { id: 'astra-6-2-high', name: 'Astra 6.2 High', shortName: 'AST', modulePath: './bots/astra-6-2-high.js', kind: 'model' },
     { id: 'neon-4-high', name: 'Neon 4 High', shortName: 'NEO', modulePath: './bots/neon-4-high.js', kind: 'model' },
