@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.0.1] - 2026-12-13
+- Presents now award a silo 35% of the time, bonus moves 25%, a torpedo 15%, a penalty 15% and a bomb 10%. Bots use the same odds for planning.
+- Enter human names on player cards. Add a human or a random AI model separately, and remove individual players. Five robot portraits distinguish AI seats.
+- Spin the title planet by dragging. The globe now has more wildlife, gentler waves, detailed presents and silos, and periscopes with brief ripples.
+- Torpedoes follow connected water from the shore nearest your last placement. Only reachable shore pucks take damage. The globe, map and bots use the same routes.
+- PASS appears only when you can use it.
+- The lineup cookie remembers human names, colors and bots. MENU pauses play until you resume or confirm a new game.
+- Game logs and tournament exports identify the coastal rules. Tournament summaries now count silo awards separately from torpedo gifts.
+- Authors can test an individual bot against Hard and compare two frozen lineups with paired games on Small and Medium.
+- Eight model bots were revised after a fresh round robin. Their changes cover multi-tile captures, defensive walls, opening stalls and the cost of stealing a puck. The default remains Astra 6.3.
+- Both Astra bots now plan larger enclosures across the globe, anticipate rival replies and recognize protected pucks when rebuilding a shoreline.
+- A single tap places one puck. Dragging or pinching the globe leaves your move untouched.
+
+## [2.0.0] - 2026-12-12
+- **Silos and fallout**. A present can leave a loaded silo on its tile. Capture it from a rival or fire it once. Gray fallout permanently reduces the number of playable tiles.
+- **Submarines**. Track periscopes and surround a submarine to earn a targeted torpedo. Torpedoes clear connected pucks one edge from impact and leave land intact.
+- **Connected terrain**. Beaches, groves, hills and snowy peaks grow across shared borders. The original Press Start 2P font is bundled for offline play.
+- **Bot decisions**. All strategies use the same public information, action checks and pass rules. Live and tournament games share the new mechanics.
+- **Recordings**. Game logs include the version, periscope sightings, captures, launches and final goal. Local logs are grouped by version.
+
 ## [1.3.0] - 2026-12-12
 - **Pluggable AI Bot Roster & Bakeoff Entrants**: Added a dynamic `StrategyRegistry` with automatic Vite bot discovery (`src/game/bots/`), state isolation, and strict illegal-move enforcement, plus 8 selectable AI bakeoff entrants (`Astra 6.2 High`, `Fable 5.2 High`, `GPT-6 Luna High`, `Mythos 5.2 High`, `Neon 4 High`, `Sol 6.2 High`, `Sonnet 5.5 High`, and `Terra 6.1 High`).
 - **In-Browser AI Tournament Mode**: Added a **Tournament** button and modal on the start screen backed by a Web Worker (`TournamentEngine` + `tournamentWorker`) to run deterministic, seeded round-robin AI tournaments with live progress and standings right in the browser.

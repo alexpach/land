@@ -5,9 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Land - Rules</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link href="../fonts/retro.css" rel="stylesheet">
     <style>
         body {
             margin: 0;
@@ -109,35 +107,43 @@
     <div class="rules-container">
         <h1>Game Rules</h1>
 
-        <h2>Objective</h2>
+        <h2>Setting up</h2>
         <ul>
-            <li>Capture territory by <strong>surrounding</strong> tiles on the globe.</li>
-            <li>The first player to capture a majority of tiles wins!</li>
+            <li>Choose 2 to 8 players. Use <strong>+ Human</strong> to add a person or <strong>+ AI</strong> for a random model. Type a name on a human card. Tap a portrait to change color, player type or AI level.</li>
+            <li>Your browser remembers the lineup in a cookie. Choose <strong>AI Tournament</strong> to compare bots. Each pair plays the same seed twice, taking turns going first.</li>
         </ul>
-
-        <h2>How to Play</h2>
+        <h2>Winning territory</h2>
         <ul>
-            <li>Each turn gives you <strong>3 moves</strong> (configurable from 1 to 9).</li>
-            <li>Click or tap an empty corner of a tile to place a puck (click again this turn to undo).</li>
-            <li>Click a <strong>vulnerable</strong> (not touching any captured land) opponent puck to remove it.</li>
-            <li><strong>Capture &amp; Loops</strong>: Completely surround a single tile—or enclose a larger region smaller than half the globe—to claim <strong>every tile and puck inside</strong>, even stealing enemy land!</li>
-            <li><strong>No Moves</strong>: If a player has no legal moves left, their turn is skipped automatically (or use <strong>PASS</strong> on a full board).</li>
+            <li>Each tile is worth one point. The goal is the number of playable tiles divided by the player count, rounded down, plus one. Gray tiles never count.</li>
+            <li>Choose 1 to 6 moves per turn in match setup, normally 3. Tap an empty corner to place a puck. Tap it again this turn to undo if it touches none of your land.</li>
+            <li>Spend a move to remove an opponent's puck unless it touches their land. Placing yours there costs another move.</li>
+            <li>Friendly pucks joined by edges form walls. Enclose less than half the globe to claim the playable tiles and corners inside, including enemy territory and any loaded silos. One placement can close several regions. Each must be smaller than half the globe, and smaller regions resolve first.</li>
+            <li>Sand marks the coast. Connected land grows hills and snowy peaks. Your color follows the outer border. Pucks surrounded by their owner's land are hidden but still count.</li>
         </ul>
-
-        <h2>Views &amp; Log</h2>
+        <h2>Presents and silos</h2>
         <ul>
-            <li>Toggle between the <strong>3D Globe</strong> and a flat <strong>Ortelius Oval 2D Map</strong> anytime via the <strong>MAP / GLOBE</strong> button (drag left/right or up/down on the 2D map to pan the globe).</li>
-            <li>Open the <strong>LOG</strong> drawer to inspect move coordinates or download the game log as JSON.</li>
+            <li>Each of the 12 presents rolls independently the first time its pentagon is captured.</li>
+            <li><strong>35% Silo.</strong> A loaded silo stays on the tile. Its current owner can tap it and then any tile to launch once. A rival who takes the tile can use the silo.</li>
+            <li><strong>25% Bonus.</strong> Gain 1, 2 or 3 moves this turn.</li>
+            <li><strong>15% Torpedo.</strong> Bank one torpedo. You keep it even if you lose the tile.</li>
+            <li><strong>15% Penalty.</strong> Lose 1 or 2 moves. Unused penalties carry over.</li>
+            <li><strong>10% Bomb.</strong> Clear the pentagon's pucks and unclaim it and its neighbors, destroying silos there.</li>
+            <li><strong>After a silo launch</strong> the target loses all its corner pucks, present, silo or submarine. It becomes permanently neutral gray fallout. Neighboring land stays claimed. The goal updates immediately and can end the game.</li>
         </ul>
-
-        <h2>Mystery Boxes</h2>
+        <h2>Submarines</h2>
         <ul>
-            <li>Capture a <strong>pentagon</strong> with a Mystery Box to trigger a surprise:</li>
-            <li><strong>+1 / +2 / +3 Moves</strong>: Extra moves this turn.</li>
-            <li><strong>-1 / -2 Moves</strong>: Lose moves this turn (any unused penalty carries over to your next turn)!</li>
-            <li><strong>BOMB!</strong>: Explodes on the pentagon, blasting pucks and unclaiming adjacent land.</li>
-            <li><strong>NUKE!</strong>: Saved in your inventory! Fire it on <strong>any of your turns</strong> via the <strong>NUKE</strong> button, then click any tile on the globe or 2D map!</li>
-            <li><strong>TORPEDO!</strong>: Underwater strike that destroys a random opponent puck.</li>
+            <li>One hidden submarine starts per player. After each player's turn it moves one edge across blue water, staying put if trapped. Submarines avoid land, presents, fallout and one another. Pucks on water edges are fine.</li>
+            <li>Every 3 to 5 turns a periscope appears for one turn. Use sightings in <strong>LOG</strong> to estimate where the submarine could have gone.</li>
+            <li>Surround a submarine, even while hidden, to remove it for good and earn a torpedo. Torpedoes from presents and submarines work alike.</li>
+            <li>Select <strong>TORPEDO</strong> and tap a highlighted puck touching both claimed land and blue water. The shot starts at the shore nearest your last placement, even on a rival coast. It follows blue tiles sharing edges. Land, pentagons and gray tiles block its path.</li>
+            <li>The hit removes the target and any reachable shore pucks one edge away, including your own. Inland pucks, open-water pucks, land, scores and silos stay intact.</li>
+        </ul>
+        <h2>Controls and endgame</h2>
+        <ul>
+            <li>Launches are free on your turn. Fire before your last move ends the turn. Both attacks can hit friendly and protected pucks. Use <strong>CANCEL</strong> or Escape before targeting to keep your shot.</li>
+            <li>Drag to rotate or pan. Switch between <strong>MAP</strong> and <strong>GLOBE</strong> at any time. Open <strong>LOG</strong> to download the game as JSON.</li>
+            <li><strong>MENU</strong> pauses play. Read the rules or choose <strong>RESUME</strong> to keep playing. Starting over requires confirming <strong>END MATCH</strong>.</li>
+            <li><strong>PASS</strong> appears on your turn once every corner around unclaimed playable tiles is filled. Cancel any targeting first. The yellow ring marks a suggested move. Steal a marked enemy puck, then place yours there. The highest score wins when all playable land is claimed, everyone passes or no productive move remains. Equal high scores draw.</li>
         </ul>
 
         <a href="../" class="back-btn">Back to Game</a>
