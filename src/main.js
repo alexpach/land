@@ -30,6 +30,7 @@ import { createWorld, advanceFleet, claimTile, canLaunch, legalStrike, resolveSt
     torpedoRoutes, winningScore, worldEnd, periscopes } from './game/World.js';
 import { oceanMaterial, atmosphere } from './ui/Ocean.js';
 import { buildLandscape, animateLaunch, flightPath, isInteriorPuck } from './ui/Landscape.js';
+import { bindGlobeInput } from './ui/GlobeInput.js';
 import { waterPath } from './ui/WaterRoute.js';
 import { OrteliusMapView } from './ui/OrteliusMapView.js';
 import { LogDrawer } from './ui/LogDrawer.js';
@@ -402,25 +403,13 @@ function createMysteryBoxes() {
 }
 
 // Handle each mouse or touch gesture once, leaving orbit and pinch to TrackballControls.
-let press = null;
 const canvas = renderer.domElement;
-canvas.addEventListener('pointerdown', e => {
-    press = e.isPrimary && e.button === 0 && canInteract()
-        ? { id: e.pointerId, x: e.clientX, y: e.clientY, tolerance: e.pointerType === 'touch' ? 12 : 7 } : null;
-});
-canvas.addEventListener('pointercancel', () => { press = null; });
-canvas.addEventListener('lostpointercapture', e => {
-    if (e.pointerId === press?.id) press = null;
-});
-canvas.addEventListener('pointermove', e => {
-    if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > press.tolerance) press = null;
-    if (e.pointerType === 'mouse') onMouseMove(e);
-});
-canvas.addEventListener('pointerup', e => {
-    if (!press || e.pointerId !== press.id) return;
-    const isTap = Math.hypot(e.clientX - press.x, e.clientY - press.y) <= press.tolerance;
-    press = null;
-    if (isTap && canInteract()) onGlobeTap(e);
+bindGlobeInput(canvas, {
+    canSelect: () => canInteract() && !orteliusMap?.visible,
+    onHover: event => {
+        if (event.pointerType !== 'touch') onMouseMove(event);
+    },
+    onSelect: onGlobeTap
 });
 
 function getFaceCentroid(connectivity, faceIdx) {
@@ -2467,10 +2456,9 @@ function onInteractionEnd() {
     }, 5000);
 }
 
-window.addEventListener('mousedown', onInteractionStart);
-window.addEventListener('mouseup', onInteractionEnd);
-window.addEventListener('touchstart', onInteractionStart);
-window.addEventListener('touchend', onInteractionEnd);
+window.addEventListener('pointerdown', onInteractionStart);
+window.addEventListener('pointerup', onInteractionEnd);
+window.addEventListener('pointercancel', onInteractionEnd);
 
 // Starfield
 let starfield;
