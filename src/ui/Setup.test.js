@@ -3,7 +3,38 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../game/registerInstalledBots.js';
 import { DEFAULT_AI_STRATEGY, getInstalledModelStrategies } from '../game/StrategyRegistry.js';
-import { loadPlayerConfigs, playerCard, randomModel, savePlayerConfigs } from './Setup.js';
+import { alignSetupStage, loadPlayerConfigs, playerCard, randomModel, savePlayerConfigs } from './Setup.js';
+
+it('aligns the title with an inset dialog and resets when Safari moves its controls', () => {
+    const viewport = document.createElement('main');
+    viewport.innerHTML = '<div><div class="setup-container"></div></div>';
+    const stage = viewport.firstChild;
+    const panel = stage.firstChild;
+    stage.getBoundingClientRect = () => new DOMRect(12, 0, 645, 800);
+    panel.getBoundingClientRect = () => new DOMRect(12, 300, 597, 350);
+    const orientation = new EventTarget();
+    let resize;
+    vi.stubGlobal('ResizeObserver', class {
+        constructor(callback) { resize = callback; }
+        observe() {}
+    });
+    vi.stubGlobal('screen', { orientation });
+    vi.stubGlobal('requestAnimationFrame', callback => callback());
+    try {
+        alignSetupStage(stage);
+        expect(stage.style.getPropertyValue('--panel-width')).toBe('597px');
+        expect(stage.style.getPropertyValue('--panel-shift')).toBe('-24px');
+        panel.getBoundingClientRect = () => new DOMRect(60, 300, 597, 350);
+        orientation.dispatchEvent(new Event('change'));
+        expect(stage.style.getPropertyValue('--panel-shift')).toBe('24px');
+        panel.getBoundingClientRect = stage.getBoundingClientRect;
+        resize();
+        expect(stage.style.getPropertyValue('--panel-shift')).toBe('0px');
+        expect(stage.style.getPropertyValue('--panel-width')).toBe('645px');
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});
 
 describe('remembered player lineup', () => {
     afterEach(() => {

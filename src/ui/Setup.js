@@ -192,6 +192,28 @@ export function playerCard(config, index, edit, remove, botIndex) {
     return tile;
 }
 
+// Align to the actual dialog, including any extra space Safari reserves for
+// its side controls. Measuring the stage instead of the globe avoids feedback.
+export function alignSetupStage(stage) {
+    const panel = stage.querySelector('.setup-container');
+    const align = () => {
+        const bounds = stage.getBoundingClientRect();
+        const rect = panel.getBoundingClientRect();
+        if (!rect.width) return;
+        const shift = (rect.left + rect.right - bounds.left - bounds.right) / 2;
+        stage.style.setProperty('--panel-shift', shift + 'px');
+        stage.style.setProperty('--panel-width', rect.width + 'px');
+    };
+    // The globe changes the stage's height. Observe its fixed viewport instead.
+    const observer = new ResizeObserver(align);
+    observer.observe(stage.parentElement);
+    observer.observe(panel);
+    window.visualViewport?.addEventListener('resize', align);
+    // Flipping the device can move a side inset without resizing either box.
+    screen.orientation?.addEventListener('change', () => requestAnimationFrame(align));
+    align();
+}
+
 export function setupStars() {
     const sky = document.createElement('canvas');
     sky.width = sky.height = 640;

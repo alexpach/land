@@ -25,6 +25,8 @@
 .setup-stage {
   margin: auto;
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: min(716px, 100%);
   min-width: 0;
   --radius: min(366px, 46vw, max(120px, 100dvh - 500px));
@@ -32,9 +34,8 @@
 
 #demo-planet {
   position: relative;
-  margin: 0 auto;
-  /* Safari can reserve a side rail inside the viewport on Duo. */
-  width: min(100%, 2 * var(--radius));
+  justify-self: center;
+  width: min(100%, var(--panel-width, 100%), 2 * var(--radius));
   aspect-ratio: 2;
   overflow: hidden;
   cursor: grab;
@@ -243,6 +244,18 @@
 }
 .setup-stage footer a { color: inherit; }
 
+/* In stacked layouts Safari's floating controls can inset just the dialog. */
+@media (max-width: 539px), (min-height: 511px) {
+  #demo-planet, .setup-stage footer {
+    position: relative;
+    left: var(--panel-shift, 0px);
+  }
+  .setup-stage footer {
+    justify-self: center;
+    width: var(--panel-width, 100%);
+  }
+}
+
 @media (max-width: 680px), (max-height: 720px) {
   .setup-stage { --radius: min(46vw, max(100px, 100dvh - 410px)); }
   .setup-container { padding: 18px 16px 20px; }
@@ -267,7 +280,6 @@
 @media (min-width: 540px) and (max-height: 510px) {
   .setup-stage {
     --radius: min(22vw, 42dvh);
-    display: grid;
     grid-template-columns: min(var(--radius), max(60px, 100% - 414px)) minmax(0, 1fr);
     align-items: center;
     width: min(880px, 100%);

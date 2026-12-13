@@ -4,7 +4,7 @@ import GUI from 'lil-gui';
 import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
 import { presentMesh } from './ui/Present.js';
 import { escapeHtml } from './ui/escapeHtml.js';
-import { loadPlayerConfigs, playerCard, randomModel, savePlayerConfigs, setupStars, titleSpin } from './ui/Setup.js';
+import { alignSetupStage, loadPlayerConfigs, playerCard, randomModel, savePlayerConfigs, setupStars, titleSpin } from './ui/Setup.js';
 import { createDemoWorld, DEMO_MAP } from './game/DemoWorld.js';
 import { MUSIC_TRACKS } from './audio/tracks.js';
 import { AudioController } from './audio/AudioController.js';
@@ -2609,6 +2609,7 @@ if (query.get('autoplay') !== '1') {
     } else {
         setupScreen.style.setProperty('--stars', setupStars());
         document.getElementById('demo-planet').appendChild(canvas);
+        alignSetupStage(setupScreen.querySelector('.setup-stage'));
         starfield.visible = false;
         controls.enabled = false;
     }
