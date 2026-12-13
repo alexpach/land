@@ -1,5 +1,7 @@
 # Astra training against other Land bots
 
+[Current ten-bot standings](TOURNAMENT-RESULTS.md)
+
 **Astra 6.3 won the final 28-game match 21–7.** It won 10 of 14 Small games and 11 of 14 Medium games. Both updated bots improved against a fixed field and each won all 28 games against the other bot's version from the [preceding round](ASTRA-DUEL.md).
 
 ## Results against the same opponents
@@ -28,10 +30,10 @@ The first revised 6.2 beat the first revised 6.3 by 18 wins to 5 with three draw
 
 | Final schedule | 6.2 wins | Draws | 6.3 wins |
 | --- | ---: | ---: | ---: |
-| [Both previous](logs/v2.0.1/astra-next/previous/summary.json) | 16 | 0 | 12 |
-| [Only 6.2 updated](logs/v2.0.1/astra-next/only62/summary.json) | 28 | 0 | 0 |
-| [Only 6.3 updated](logs/v2.0.1/astra-next/only63/summary.json) | 0 | 0 | 28 |
-| [Both updated](logs/v2.0.1/astra-next/settled/summary.json) | 7 | 0 | 21 |
+| Both previous | 16 | 0 | 12 |
+| Only 6.2 updated | 28 | 0 | 0 |
+| Only 6.3 updated | 0 | 0 | 28 |
+| Both updated | 7 | 0 | 21 |
 
 In the final match 6.3 made 73 multi-tile captures to 6.2's 35. The starting player won 15 of 28 games. Mean decision times were 9.9 ms for 6.3 and 11.5 ms for 6.2. These results cover Small and Medium maps with three moves per turn. Other settings can change the ranking.
 

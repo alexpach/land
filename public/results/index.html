@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Land 2.0.1 · Bot results</title>
+  <link href="../fonts/retro.css" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #080c26; color: white; font: 16px/1.55 system-ui,sans-serif }
+    main { max-width: 760px; margin: auto; padding: 30px clamp(12px,4vw,32px) }
+    nav, footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+    a { color: #8fe6ff; text-underline-offset: 4px }
+    a:focus-visible { outline: 2px solid gold }
+    h1, h2, nav { font: 400 12px/1.6 "Press Start 2P",monospace }
+    h1 { font-size: clamp(18px,4vw,30px); color: #ffdc50; margin: 36px 0 4px; text-shadow: 3px 3px #000 }
+    h2 { color: #ffdc50; margin-top: 30px }
+    p { margin: 8px 0 18px; color: #d4def7 }
+    table { width: 100%; border-spacing: 0; background: #131d47; border: 2px solid white;
+      border-radius: 8px; overflow: hidden; box-shadow: 0 5px #000; font-variant-numeric: tabular-nums }
+    th, td { text-align: right; padding: 10px clamp(4px,1.4vw,12px) }
+    th:nth-child(2), tbody th { text-align: left }
+    thead { background: #303691; font-size: 14px }
+    tbody tr:nth-child(even) { background: #1b2758 }
+    tbody tr:first-child { color: #ffdf68; background: #343384 }
+    td:last-child { font-weight: 800 }
+    td:first-child { opacity: .8 }
+    .note { font-size: 14px; margin-top: 16px }
+    footer { margin-top: 32px; border-top: 1px solid #40508a; padding-top: 16px }
+    @media(max-width:480px) {
+      table { font-size: 14px }
+      thead { font-size: 12px }
+      nav { font-size: 10px }
+      th, td { padding: 9px 4px }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <nav><a href="../">← Play Land</a><span>v2.0.1</span></nav>
+  <h1>Bot results</h1>
+  <p>13 December 2026 · 360 games · 10 bots</p>
+  <table aria-label="Land 2.0.1 release standings">
+    <thead><tr><th scope="col">#</th><th scope="col">Bot</th><th scope="col">Wins</th><th scope="col">Draws</th><th scope="col">Losses</th><th scope="col">Pts</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><th scope="row">Astra 6.3</th><td>68</td><td>0</td><td>4</td><td>68</td></tr>
+      <tr><td>2</td><th scope="row">Astra 6.2</th><td>62</td><td>0</td><td>10</td><td>62</td></tr>
+      <tr><td>3</td><th scope="row">Neon 4</th><td>43</td><td>2</td><td>27</td><td>44</td></tr>
+      <tr><td>4</td><th scope="row">Mythos 5.2</th><td>41</td><td>2</td><td>29</td><td>42</td></tr>
+      <tr><td>5</td><th scope="row">Fable 5.2</th><td>32</td><td>4</td><td>36</td><td>34</td></tr>
+      <tr><td>6</td><th scope="row">Hard</th><td>28</td><td>5</td><td>39</td><td>30.5</td></tr>
+      <tr><td>7</td><th scope="row">Terra 6.1</th><td>21</td><td>5</td><td>46</td><td>23.5</td></tr>
+      <tr><td>8</td><th scope="row">Sol 6.2</th><td>21</td><td>4</td><td>47</td><td>23</td></tr>
+      <tr><td>9</td><th scope="row">Sonnet 5.5</th><td>21</td><td>2</td><td>49</td><td>22</td></tr>
+      <tr><td>10</td><th scope="row">Luna 6</th><td>9</td><td>4</td><td>59</td><td>11</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Each bot played 72 games on Small and Medium maps, with three moves per turn. Both bots started once on each seed. Wins earn one point, draws earn half. Mean territory breaks ties.</p>
+  <h2>Astra head-to-head</h2>
+  <p>In a separate 28-game match, Astra 6.3 beat Astra 6.2 <strong>21–7</strong>. It won 10 of 14 games on Small and 11 of 14 on Medium. In the eight league games between the two, Astra 6.3 won seven.</p>
+  <footer>
+    <a href="https://github.com/alexpach/land/blob/main/TOURNAMENT-RESULTS.md">Full results and history</a>
+    <a href="https://github.com/alexpach/land/blob/main/ASTRA-TRAINING.md">Astra training report</a>
+  </footer>
+</main>
+</body>
+</html>

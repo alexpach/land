@@ -1,6 +1,6 @@
 # Land 2.0.1 tournaments
 
-See the [two-round comparison](TOURNAMENT-RESULTS.md) for league standings, fixed-opponent results and examples from the recorded games.
+See the [release standings](TOURNAMENT-RESULTS.md) for the latest ten-bot league and the earlier comparisons. The game links to the [published standings](https://alexpach.github.io/land/results/) from **AI Tournament**. Rankings from tournaments you run in the browser stay separate.
 
 The later [Astra rematch](ASTRA-DUEL.md) compares the two revised strategies against each other and against their original opponents. Each Astra policy hash includes its shared planner when imported.
 

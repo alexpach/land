@@ -1,5 +1,7 @@
 # Astra rematch in Land 2.0.1
 
+[Current ten-bot standings](TOURNAMENT-RESULTS.md)
+
 **Astra 6.3 won 14 games to 12.** The original policies finished 23 to 3 in favor of 6.2 on the same schedule. Both bots now compete for large regions. The two-game lead is narrow, and the winning strategy differed by map size.
 
 | Match | Astra 6.2 wins | Draws | Astra 6.3 wins |
@@ -17,7 +19,7 @@ The models reviewed each other's source and the same development results. Practi
 
 - Original 6.2 looked for regions across the sphere, then tested turns against a reply and a follow-up. Original 6.3 focused on short gaps and defensive moves before using Hard's rollouts. Across 26 games they made 39 and 4 multi-tile captures respectively.
 - [Both policies now search for large enclosures](src/game/AstraSearch.js). [6.2](src/game/bots/astra-6-2-high.js) explicitly tests removing a blocker and placing its own puck there, scoring both moves together. [6.3](src/game/bots/astra-6-3-high.js) keeps tactical checks and compares whole sequences against a common sample of future boards.
-- Against unchanged 6.2, revised 6.3 made 56 multi-tile captures across 22 games, up from 4 across 4 games. On Medium seed 5 with 6.3 starting, a [2 to 46 loss](logs/v2.0.1/astra-duel/before/Medium-rr_1_p5_ba.json) became a [55 to 6 win](logs/v2.0.1/astra-duel/new63/Medium-rr_1_p5_ba.json). Choices affect which player receives each reward, so individual games are illustrative.
+- Against unchanged 6.2, revised 6.3 made 56 multi-tile captures across 22 games, up from 4 across 4 games. On Medium seed 5 with 6.3 starting, a 2 to 46 loss became a 55 to 6 win. Choices affect which player receives each reward, so individual games are illustrative.
 
 ## What the separate tests showed
 
@@ -42,4 +44,4 @@ The current coastal rules, three moves per turn and a 100 ms decision target app
 | Small | 4 | 8 | 8 |
 | Medium | 8 | 6 | 11 |
 
-The [rematch summary](logs/v2.0.1/astra-duel/final/summary.json) lists the 26 recordings. The local archive under `logs/v2.0.1/astra-duel/` also contains both source snapshots, the other eight groups, and full JSON events. Run `node logs/v2.0.1/astra-duel/verify.mjs` from the project root to check all 234 games. The checks matched schedules, replayed ownership changes, checked water routes and reconciled final scores and thresholds. No illegal choices or turn caps were recorded.
+The rematch summary lists the 26 recordings. The local archive under `logs/v2.0.1/astra-duel/` also contains both source snapshots, the other eight groups, and full JSON events. Run `node logs/v2.0.1/astra-duel/verify.mjs` from the project root to check all 234 games. The checks matched schedules, replayed ownership changes, checked water routes and reconciled final scores and thresholds. No illegal choices or turn caps were recorded.
