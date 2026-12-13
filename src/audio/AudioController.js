@@ -1,6 +1,8 @@
 export class AudioController {
     constructor() {
         this.audioContext = null;
+        this.playbackEvents = null;
+        this.previousSessionType = null;
         this.isPlaying = false;
         this.midiData = null;
         this.loadId = 0;
@@ -20,11 +22,56 @@ export class AudioController {
     }
 
     async init() {
-        if (!this.audioContext) {
+        // Ask Safari to route an explicitly selected soundtrack as media.
+        const session = window.navigator?.audioSession;
+        if (session && session.type !== 'playback') {
+            try {
+                const previous = session.type;
+                session.type = 'playback';
+                this.previousSessionType = previous;
+            } catch { /* Web Audio also works without the optional session API. */ }
+        }
+        if (!this.audioContext || this.audioContext.state === 'closed') {
             this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         }
-        if (['suspended', 'interrupted'].includes(this.audioContext.state)) {
-            await this.audioContext.resume();
+        const ctx = this.audioContext;
+        if (!this.playbackEvents) {
+            this.playbackEvents = new AbortController();
+            const { signal } = this.playbackEvents;
+            const recover = () => {
+                if (!document.hidden && !this.isMuted && ['suspended', 'interrupted'].includes(ctx.state)) {
+                    // Safari may require the next user tap after returning to the page.
+                    ctx.resume().catch(() => {});
+                }
+            };
+            document.addEventListener('visibilitychange', recover, { signal });
+            window.addEventListener('pageshow', recover, { signal });
+            window.addEventListener('pointerup', recover, { signal, capture: true });
+        }
+        // Start a silent frame inside the tap, before any MIDI download or board setup.
+        const source = ctx.createBufferSource();
+        source.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        source.connect(ctx.destination);
+        source.start();
+        if (ctx.state !== 'running') await ctx.resume();
+    }
+
+    async startTrack(url) {
+        const loading = this.load(url);
+        const id = this.loadId;
+        try {
+            const [, loaded] = await Promise.all([this.init(), loading]);
+            if (id !== this.loadId) return false;
+            if (!loaded) {
+                this.stop();
+                return false;
+            }
+            this.play();
+            return true;
+        } catch (error) {
+            if (id !== this.loadId) return false;
+            this.stop();
+            throw error;
         }
     }
 
@@ -267,6 +314,15 @@ export class AudioController {
 
     stop() {
         this.loadId++;
+        this.playbackEvents?.abort();
+        this.playbackEvents = null;
+        if (this.previousSessionType !== null) {
+            const session = window.navigator.audioSession;
+            try {
+                if (session?.type === 'playback') session.type = this.previousSessionType;
+            } catch { /* The browser owns session routing. */ }
+            this.previousSessionType = null;
+        }
         this.isPlaying = false;
         if (this.timerID) {
             clearTimeout(this.timerID);
@@ -352,6 +408,9 @@ export class AudioController {
 
     toggleMute() {
         this.isMuted = !this.isMuted;
+        if (!this.isMuted && this.isPlaying && this.audioContext.state !== 'running') {
+            this.audioContext.resume().catch(() => {});
+        }
         if (this.masterGain) {
             this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 1, this.audioContext.currentTime);
         }

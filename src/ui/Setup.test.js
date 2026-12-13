@@ -74,7 +74,8 @@ describe('player setup', () => {
         const config = { type: 'ai', color: '#0f0', difficulty: 'mythos-5-2-high' };
         const cards = Array.from({ length: 5 }, (_, i) => playerCard(config, i, vi.fn(), null, i));
         expect(new Set(cards.map(c => c.querySelector('svg').innerHTML)).size).toBe(5);
-        expect(cards[0].querySelector('button').getAttribute('aria-label')).toContain('Claude Mythos 5.2 High');
+        expect(cards[0].querySelector('.level').textContent).toBe('Mythos 5.2');
+        expect(cards[0].querySelector('button').getAttribute('aria-label')).toBe('Edit P1 AI, Mythos 5.2');
         expect(cards[0].querySelector('input')).toBeNull();
     });
 });

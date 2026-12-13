@@ -3,6 +3,8 @@
 ## [2.0.2] - 2026-12-13
 - The title globe stays centered on the setup panel when you rotate an iPhone or fold and unfold an iPhone Duo.
 - Player cards and the Add Human and Add AI buttons share a responsive grid. The music note stays beside its label.
+- AI players use their model name and version throughout the game, including tournament standings. Saved lineups still work.
+- On iPhone, selected music starts during the first tap and can resume after Safari interrupts playback.
 - Open AI Tournament to see the published results of the 360-game league. The bots and game rules are unchanged.
 
 ## [2.0.1] - 2026-12-13

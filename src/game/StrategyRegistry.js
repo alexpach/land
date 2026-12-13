@@ -23,14 +23,14 @@ export const BUILTIN_STRATEGIES = Object.freeze([
 
 export const BAKEOFF_ENTRANTS = Object.freeze([
     { id: DEFAULT_AI_STRATEGY, name: 'Astra 6.3', shortName: 'A6.3', modulePath: './bots/astra-6-3-high.js', kind: 'model' },
-    { id: 'sol-6-2-high', name: 'Sol 6.2 High', shortName: 'SOL', modulePath: './bots/sol-6-2-high.js', kind: 'model' },
-    { id: 'astra-6-2-high', name: 'Astra 6.2 High', shortName: 'AST', modulePath: './bots/astra-6-2-high.js', kind: 'model' },
-    { id: 'neon-4-high', name: 'Neon 4 High', shortName: 'NEO', modulePath: './bots/neon-4-high.js', kind: 'model' },
-    { id: 'fable-5-2-high', name: 'Fable 5.2 High', shortName: 'FAB', modulePath: './bots/fable-5-2-high.js', kind: 'model' },
-    { id: 'terra-6-1-high', name: 'Terra 6.1 High', shortName: 'TER', modulePath: './bots/terra-6-1-high.js', kind: 'model' },
-    { id: 'luna-6-high', name: 'GPT-6 Luna High', shortName: 'LUNA', modulePath: './bots/luna-6-high.js', kind: 'model' },
-    { id: 'mythos-5-2-high', name: 'Claude Mythos 5.2 High', shortName: 'MYTH', modulePath: './bots/mythos-5-2-high.js', kind: 'model' },
-    { id: 'sonnet-5-5-high', name: 'Claude Sonnet 5.5 High', shortName: 'SONN', modulePath: './bots/sonnet-5-5-high.js', kind: 'model' }
+    { id: 'sol-6-2-high', name: 'Sol 6.2', shortName: 'SOL', modulePath: './bots/sol-6-2-high.js', kind: 'model' },
+    { id: 'astra-6-2-high', name: 'Astra 6.2', shortName: 'AST', modulePath: './bots/astra-6-2-high.js', kind: 'model' },
+    { id: 'neon-4-high', name: 'Neon 4', shortName: 'NEO', modulePath: './bots/neon-4-high.js', kind: 'model' },
+    { id: 'fable-5-2-high', name: 'Fable 5.2', shortName: 'FAB', modulePath: './bots/fable-5-2-high.js', kind: 'model' },
+    { id: 'terra-6-1-high', name: 'Terra 6.1', shortName: 'TER', modulePath: './bots/terra-6-1-high.js', kind: 'model' },
+    { id: 'luna-6-high', name: 'Luna 6', shortName: 'LUNA', modulePath: './bots/luna-6-high.js', kind: 'model' },
+    { id: 'mythos-5-2-high', name: 'Mythos 5.2', shortName: 'MYTH', modulePath: './bots/mythos-5-2-high.js', kind: 'model' },
+    { id: 'sonnet-5-5-high', name: 'Sonnet 5.5', shortName: 'SONN', modulePath: './bots/sonnet-5-5-high.js', kind: 'model' }
 ]);
 
 const entrantMetaById = new Map(BAKEOFF_ENTRANTS.map(e => [e.id, e]));

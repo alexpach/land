@@ -530,12 +530,13 @@ describe('StrategyRegistry & Dispatch', () => {
         expect(selectableIds).toContain('medium');
         expect(selectableIds).toContain('hard');
         for (const entrant of BAKEOFF_ENTRANTS) {
+            expect(entrant.name).not.toMatch(/\b(low|medium|high|extra high)\b/i);
             expect(isStrategyInstalled(entrant.id)).toBe(false);
             expect(selectableIds).not.toContain(entrant.id);
         }
-        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'luna-6-high')).toMatchObject({ name: 'GPT-6 Luna High', shortName: 'LUNA' });
-        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'mythos-5-2-high')).toMatchObject({ name: 'Claude Mythos 5.2 High', shortName: 'MYTH' });
-        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'sonnet-5-5-high')).toMatchObject({ name: 'Claude Sonnet 5.5 High', shortName: 'SONN' });
+        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'luna-6-high')).toMatchObject({ name: 'Luna 6', shortName: 'LUNA' });
+        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'mythos-5-2-high')).toMatchObject({ name: 'Mythos 5.2', shortName: 'MYTH' });
+        expect(BAKEOFF_ENTRANTS.find(e => e.id === 'sonnet-5-5-high')).toMatchObject({ name: 'Sonnet 5.5', shortName: 'SONN' });
         expect(getDefaultTournamentEntrants({ includeHardBaseline: true })).toEqual(['hard']);
         expect(getDefaultTournamentEntrants({ includeHardBaseline: false })).toEqual([]);
     });
@@ -570,7 +571,7 @@ describe('StrategyRegistry & Dispatch', () => {
             expect(registeredCount).toBe(1);
             expect(isStrategyInstalled('sol-6-2-high')).toBe(true);
             expect(isStrategyInstalled('astra-6-2-high')).toBe(false);
-            expect(getSelectableAIStrategies().some(s => s.id === 'sol-6-2-high' && s.name === 'Sol 6.2 High')).toBe(true);
+            expect(getSelectableAIStrategies().some(s => s.id === 'sol-6-2-high' && s.name === 'Sol 6.2')).toBe(true);
 
             const res = dispatchStrategyMove('sol-6-2-high', {
                 connectivity,

@@ -165,7 +165,7 @@ export function playerCard(config, index, edit, remove, botIndex) {
         const level = document.createElement('span');
         level.className = 'level';
         button.title = getStrategyDisplayName(config.difficulty);
-        level.textContent = button.title.replace(/^AI - /, '').replace(' (Baseline)', '').replace(/ High$/, '');
+        level.textContent = button.title.replace(/^AI - /, '').replace(' (Baseline)', '');
         button.setAttribute('aria-label', 'Edit ' + seat + ' AI, ' + button.title);
         button.appendChild(level);
     } else {

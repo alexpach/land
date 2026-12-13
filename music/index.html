@@ -141,14 +141,13 @@
                 button.setAttribute('aria-pressed', 'true');
                 stop.disabled = false;
                 try {
-                    // Start Web Audio in the tap handler, before the network request resolves.
-                    const [, loaded] = await Promise.all([audio.init(), audio.load(file)]);
+                    const loaded = await audio.startTrack(file);
                     if (id !== request) return;
                     if (!loaded) throw new Error('Could not load ' + file);
-                    audio.play();
                     lastTempo = audio.currentTempo;
                     status.textContent = 'Playing ' + title;
                     report(`${file} | ${audio.notes.length} notes | ${audio.totalTicks} ticks | ${lastTempo} BPM`);
+                    report('Audio ' + audio.audioContext.state + ' | Session ' + (navigator.audioSession?.type ?? 'default'));
                 } catch (error) {
                     if (id !== request) return;
                     reset('Playback failed');

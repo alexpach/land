@@ -13,6 +13,51 @@ function midi(file) {
 }
 
 describe('Land soundtrack', () => {
+    it('starts in the tap, recovers from iOS interruptions and releases the session on Stop', async () => {
+        vi.useFakeTimers();
+        const session = { type: 'auto' };
+        const win = Object.assign(new EventTarget(), { navigator: { audioSession: session } });
+        const doc = Object.assign(new EventTarget(), { hidden: false });
+        vi.stubGlobal('window', win);
+        vi.stubGlobal('document', doc);
+        const audio = new AudioController();
+        const source = { connect: vi.fn(), start: vi.fn() };
+        const ctx = audio.audioContext = {
+            state: 'suspended', currentTime: 0, sampleRate: 48000,
+            resume: vi.fn(async () => { ctx.state = 'running'; }),
+            createBuffer: vi.fn(), createBufferSource: () => source,
+            createGain: () => ({ gain: { setValueAtTime() {} }, connect() {}, disconnect() {} }),
+        };
+        const file = MUSIC_TRACKS[0].file;
+        vi.stubGlobal('fetch', async () => new Response(midi(file)));
+        const started = audio.startTrack(file);
+        expect(session.type).toBe('playback');
+        expect(source.start).toHaveBeenCalledOnce();
+        expect(ctx.resume).toHaveBeenCalledOnce();
+        expect(await started).toBe(true);
+        ctx.state = 'interrupted';
+        doc.hidden = true;
+        doc.dispatchEvent(new Event('visibilitychange'));
+        expect(ctx.state).toBe('interrupted');
+        doc.hidden = false;
+        doc.dispatchEvent(new Event('visibilitychange'));
+        expect(ctx.state).toBe('running');
+        ctx.state = 'suspended';
+        win.dispatchEvent(new Event('pointerup'));
+        expect(ctx.state).toBe('running');
+        audio.toggleMute();
+        ctx.state = 'interrupted';
+        win.dispatchEvent(new Event('pageshow'));
+        expect(ctx.state).toBe('interrupted');
+        audio.toggleMute();
+        expect(ctx.state).toBe('running');
+        audio.stop();
+        expect(session.type).toBe('auto');
+        ctx.state = 'suspended';
+        win.dispatchEvent(new Event('pointerup'));
+        expect(ctx.state).toBe('suspended');
+    });
+
     it.each(MUSIC_TRACKS)('plays $title through its last release', ({ file }) => {
         vi.useFakeTimers();
         vi.setSystemTime(0);

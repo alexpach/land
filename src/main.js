@@ -1861,18 +1861,35 @@ function createControlsUI(musicUrl) {
     });
     controls.appendChild(passBtn);
 
-    // Only add Mute button if music is playing
     if (musicUrl) {
         const muteBtn = document.createElement('button');
-        muteBtn.innerText = 'MUTE';
-
+        const refresh = () => {
+            muteBtn.innerText = audioController.isMuted ? 'UNMUTE' : 'MUTE';
+            muteBtn.style.color = audioController.isMuted ? '#ff5555' : 'white';
+        };
+        const playTrack = async () => {
+            const url = musicUrl === 'random'
+                ? 'music/' + MUSIC_TRACKS[Math.floor(Math.random() * MUSIC_TRACKS.length)].file
+                : musicUrl;
+            refresh();
+            try {
+                if (await audioController.startTrack(url)) return;
+            } catch (error) {
+                console.warn('Could not start music', error);
+            }
+            muteBtn.innerText = 'RETRY MUSIC';
+        };
         muteBtn.addEventListener('click', () => {
-            const isMuted = audioController.toggleMute();
-            muteBtn.innerText = isMuted ? 'UNMUTE' : 'MUTE';
-            muteBtn.style.color = isMuted ? '#ff5555' : 'white';
+            if (!audioController.isPlaying) return playTrack();
+            audioController.toggleMute();
+            refresh();
         });
-
+        audioController.onEnded = musicUrl === 'random' ? playTrack : null;
         controls.appendChild(muteBtn);
+        playTrack();
+    } else {
+        audioController.onEnded = null;
+        audioController.stop();
     }
 
     const menuBtn = document.createElement('button');
@@ -2017,7 +2034,7 @@ function openPlayerSettings(playerIndex) {
 
     const levelLabel = document.createElement('label');
     levelLabel.htmlFor = 'ai-level';
-    levelLabel.textContent = 'AI Level';
+    levelLabel.textContent = 'AI Model';
     const level = document.createElement('select');
     level.id = levelLabel.htmlFor;
     level.style.marginBottom = '20px';
@@ -2277,26 +2294,9 @@ function initGame(players, movesPerTurn, musicUrl) {
     isAutoRotating = true;
     if (interactionTimeout) clearTimeout(interactionTimeout);
 
-    createGeometry();
-
-    // Unlock audio during the start gesture, including on touch devices.
-    audioController.onEnded = null;
-    if (musicUrl) {
-        const ready = audioController.init();
-        const playTrack = async () => {
-            const url = musicUrl === 'random'
-                ? 'music/' + MUSIC_TRACKS[Math.floor(Math.random() * MUSIC_TRACKS.length)].file
-                : musicUrl;
-            await ready;
-            if (await audioController.load(url)) audioController.play();
-        };
-        if (musicUrl === 'random') audioController.onEnded = playTrack;
-        playTrack();
-    } else {
-        audioController.stop();
-    }
-
+    // Unlock Web Audio in the Start Game tap before generating the planet.
     createControlsUI(musicUrl);
+    createGeometry();
     updateTurnUI();
 
     // Startup Banner Sequence
