@@ -4058,7 +4058,10 @@ groundPoint = position;`),t.fragmentShader=`
                     </div>
 
                     <div class="tourn-section">
-                        <div class="tourn-section-title">Rankings</div>
+                        <div class="tourn-section-title">Your tournament rankings</div>
+                        <p style="margin:0 0 10px; font-size:13px">
+                            <a href="results/" target="_blank" rel="noopener" style="color:#8fe6ff">View published bot standings ↗</a>
+                        </p>
                         <div id="tourn-rankings" class="tourn-table-wrap">
                             <div class="tourn-empty">Run a tournament to see standings.</div>
                         </div>
