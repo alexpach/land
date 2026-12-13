@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.2] - 2026-12-13
+- The title globe stays centered on the setup panel when you rotate an iPhone or fold and unfold an iPhone Duo.
+- Player cards and the Add Human and Add AI buttons share a responsive grid. The music note stays beside its label.
+- Open AI Tournament to see the published results of the 360-game league. The bots and game rules are unchanged.
+
 ## [2.0.1] - 2026-12-13
 - Presents now award a silo 35% of the time, bonus moves 25%, a torpedo 15%, a penalty 15% and a bomb 10%. Bots use the same odds for planning.
 - Enter human names on player cards. Add a human or a random AI model separately, and remove individual players. Five robot portraits distinguish AI seats.

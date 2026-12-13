@@ -1,4 +1,4 @@
-# Land 2.0.1 tournaments
+# Land 2.0.2 tournaments
 
 See the [release standings](TOURNAMENT-RESULTS.md) for the latest ten-bot league and the earlier comparisons. The game links to the [published standings](https://alexpach.github.io/land/results/) from **AI Tournament**. Rankings from tournaments you run in the browser stay separate.
 
@@ -29,7 +29,7 @@ node scripts/review_league.mjs round-two
 node scripts/compare_bots.mjs round-one round-two
 ```
 
-The [runner](scripts/benchmark_bots.mjs) freezes the engine and installed roster in a new folder under `logs/v2.0.1/`. It uses stock Hard and any listed extra IDs as fixed controls. The example keeps Neon unchanged. With the current ten entrants, each round runs 360 league games and 256 validation games. The league uses two seed pairs per matchup on each map. Validation uses four different seed pairs per map against each control. Both use three moves per turn and the same 100 ms target. Multiple workers share the machine, so timings are indicative.
+The [runner](scripts/benchmark_bots.mjs) freezes the engine and installed roster in a new folder under `logs/v2.0.2/`. It uses stock Hard and any listed extra IDs as fixed controls. The example keeps Neon unchanged. With the current ten entrants, each round runs 360 league games and 256 validation games. The league uses two seed pairs per matchup on each map. Validation uses four different seed pairs per map against each control. Both use three moves per turn and the same 100 ms target. Multiple workers share the machine, so timings are indicative.
 
 The run folder includes `manifest.json` with code hashes and exact log paths, full per-game recordings, `league.json` and `validation.json`. The two controls play more validation games than individual entrants. Compare the candidates' rates against the same controls, never the pooled control ranks. Keep the validation files closed until both versions are frozen. Check that the control code and schedule match. The runner reports any illegal decisions with a nonzero exit status.
 
@@ -47,4 +47,4 @@ The [comparison tool](scripts/compare_bots.mjs) checks all game logs against the
 
 ## Read the evidence
 
-The CLI writes full JSON records under `logs/v2.0.1/` unless `--no-save` is supplied. Check `config.version` and `config.ruleset` for 2.0.1 and `coastal-torpedoes-v1`. Then inspect `config.seed`, `config.mapSize`, `config.maxMoves`, `players` and the label. The resolved seed for a text base such as practice begins at practice-1. Match each side by strategy ID, since seats swap. Review `summary.illegalMovesByPlayer` and `summary.isTurnCapped`. The UI's tournament summary and individual game logs serve different purposes. Keep exact match paths when evaluating a cohort.
+The CLI writes full JSON records under `logs/v2.0.2/` unless `--no-save` is supplied. Check `config.version` and `config.ruleset` for 2.0.2 and `coastal-torpedoes-v1`. Then inspect `config.seed`, `config.mapSize`, `config.maxMoves`, `players` and the label. The resolved seed for a text base such as practice begins at practice-1. Match each side by strategy ID, since seats swap. Review `summary.illegalMovesByPlayer` and `summary.isTurnCapped`. The UI's tournament summary and individual game logs serve different purposes. Keep exact match paths when evaluating a cohort.

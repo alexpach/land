@@ -1,3 +1,4 @@
+import manifest from '../package.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { Vector3, Color } from 'three';
 import { buildBoardGraph } from './game/AIEngine.js';
@@ -392,7 +393,7 @@ describe('Land 2.0', () => {
         const first = play();
         const actions = r => r.events.map(({ turn, action, targetIndex, details }) => [turn, action, targetIndex, details]);
         expect(actions(first)).toEqual(actions(play()));
-        expect(first.config.version).toBe('2.0.1');
+        expect(first.config.version).toBe(manifest.version);
         expect(first.config.ruleset).toBe('coastal-torpedoes-v1');
         const presents = first.events.filter(e => e.action === 'MYSTERY_BOX');
         expect(presents.some(e => e.details.result === 'TORPEDO')).toBe(true);

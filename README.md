@@ -1,4 +1,4 @@
-# Land 2.0.1
+# Land 2.0.2
 
 [Play Land](https://alexpach.github.io/land/) · [Game rules](GAMERULES.md) · [Build a bot](HOWTO-BUILD-AI-PLAYER.md) · [Tournaments](TOURNAMENT.md) · [Results](TOURNAMENT-RESULTS.md) · [Changes](CHANGES.md)
 
@@ -34,7 +34,7 @@ npm run preview
 
 ## Play and evaluate bots
 
-Choose **AI Tournament** for a browser round robin. The [strategy guide](AI_STRATEGY.md) describes the shared public snapshot and bot policies. Use the [author guide](HOWTO-BUILD-AI-PLAYER.md) to build a strategy, then see [tournament instructions](TOURNAMENT.md) to reproduce a comparison. Local CLI and dev-server recordings go under `logs/v2.0.1/`. Choose fresh records with `config.ruleset` equal to `coastal-torpedoes-v1`. Older 2.0.1 games may have different targeting rules.
+Choose **AI Tournament** for a browser round robin. The [strategy guide](AI_STRATEGY.md) describes the shared public snapshot and bot policies. Use the [author guide](HOWTO-BUILD-AI-PLAYER.md) to build a strategy, then see [tournament instructions](TOURNAMENT.md) to reproduce a comparison. Local CLI and dev-server recordings go under `logs/v2.0.2/`. Choose fresh records with `config.ruleset` equal to `coastal-torpedoes-v1`. Older 2.0.1 games may have different targeting rules.
 
 ## Title screen and music
 

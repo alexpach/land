@@ -1,4 +1,4 @@
-# AI play in Land 2.0.1
+# AI play in Land 2.0.2
 
 Live matches and tournaments use the same strategy dispatcher. Each strategy receives a public snapshot and returns one choice. The game validates the choice, resolves captures and rewards, and calls the strategy again if moves remain. A launch uses the loaded silo or one torpedo and leaves the move budget unchanged.
 
