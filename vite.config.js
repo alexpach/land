@@ -59,6 +59,10 @@ function readJsonBody(req) {
 export default defineConfig({
     base: '/land/', // Repo name
     build: {
+        // Share one cacheable file between the favicon and the rules button.
+        assetsInlineLimit(file) {
+            if (path.basename(file) === 'book_icon.png') return false;
+        },
         rollupOptions: {
             input: { game: 'index.html', music: 'music/index.html' }
         }
