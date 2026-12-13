@@ -1,3 +1,4 @@
+import { PRESENT_ODDS, presentValue } from '../Presents.js';
 import { specialMove } from '../SpecialStrategy.js';
 /**
  * Claude Sonnet 5.5 High: "Need-Tempo Planner" for The Game of Land.
@@ -35,7 +36,9 @@ const CFG = {
     followBeam: 6,
     ringCost: 4,
     ringScale: 0.5,
-    loopCap: 140
+    loopCap: 140,
+    // Aimless steal (no ring/loop purpose): victim re-places for one move, so it only wastes my tempo.
+    stealPenalty: 30
 };
 
 const CFG_BIG = { ...CFG, myBeam: 8, myLeaves: 24, oppBeam: 6, followBeam: 4 };
@@ -163,7 +166,6 @@ function placeAndCapture(g, st, p, v, winT, scratch) {
             for (let m = 0; m < vs.length; m++) vo[vs[m]] = p;
             if (g.faceIsPentagon[f] && st.box[f]) {
                 st.box[f] = 0;
-                // Mystery box EV: ~neutral bonus/silo gain vs bomb risk on adjacent land.
                 let ownAdj = 0;
                 let oppAdj = 0;
                 const seen = new Set();
@@ -176,7 +178,7 @@ function placeAndCapture(g, st, p, v, winT, scratch) {
                         else if (o !== -1) oppAdj++;
                     }
                 }
-                st.ev[p] += 30 - 0.16 * FACE_VALUE * (1 + ownAdj) + 0.16 * FACE_VALUE * oppAdj;
+                st.ev[p] += presentValue(30, 55, 30) - PRESENT_ODDS.BOMB * FACE_VALUE * (1 + ownAdj - oppAdj);
             }
         }
         if (sc[p] >= winT) {
@@ -326,7 +328,7 @@ function closureBonus(closures, turnMoves, scale, out) {
 /** Beam search of one player's turn. Returns leaves sorted best-first for `p`. */
 function searchTurn(g, st0, p, m, me, beamWidth, winT, scratch, bonusMap, allDepth = false) {
     const sign = p === me ? 1 : -1;
-    let beam = [{ st: st0, seq: [], val: evalState(g, st0, me), score: 0, bsum: 0 }];
+    let beam = [{ st: st0, seq: [], val: evalState(g, st0, me), score: 0, bsum: 0, pen: 0 }];
     for (let d = 0; d < m; d++) {
         const next = [];
         const seen = new Set();
@@ -363,7 +365,9 @@ function searchTurn(g, st0, p, m, me, beamWidth, winT, scratch, bonusMap, allDep
                     key = sign * (node.val + after - before);
                 }
                 if (bonusMap && bonusMap.has(v) && (d === 0 || allDepth)) key += bonusMap.get(v);
-                cands.push({ v, key, exact, steal });
+                const aimless = steal && !(bonusMap && bonusMap.has(v));
+                if (aimless) key -= CFG.stealPenalty;
+                cands.push({ v, key, exact, steal: aimless });
             }
             cands.sort((a, b) => b.key - a.key);
             const take = Math.min(beamWidth, cands.length);
@@ -382,8 +386,9 @@ function searchTurn(g, st0, p, m, me, beamWidth, winT, scratch, bonusMap, allDep
                 const sig = node.seq.concat(c.v).sort((a, b) => a - b).join(',');
                 if (seen.has(sig)) continue;
                 seen.add(sig);
-                const bsum = node.bsum + (bonusMap && bonusMap.has(c.v) && (d === 0 || allDepth) ? bonusMap.get(c.v) : 0);
-                next.push({ st: child, seq: node.seq.concat(c.v), val, bsum, score: sign * val + bsum });
+                const pen = node.pen + (c.steal ? CFG.stealPenalty : 0);
+                const bsum = node.bsum - (c.steal ? CFG.stealPenalty : 0) + (bonusMap && bonusMap.has(c.v) && (d === 0 || allDepth) ? bonusMap.get(c.v) : 0);
+                next.push({ st: child, seq: node.seq.concat(c.v), val, bsum, pen, score: sign * val + bsum });
             }
         }
         if (!next.length) break;
@@ -461,6 +466,7 @@ export function chooseMove(ctx) {
                 }
             }
         }
+        val -= leaf.pen;
         val += rng() * 0.01;
         if (!best || val > best.val) best = { val, mv: leaf.seq[0] };
     }

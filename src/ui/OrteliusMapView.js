@@ -3,8 +3,7 @@
  * Reference: https://en.wikipedia.org/wiki/Ortelius_oval_projection
  */
 
-import { landscapeType, flightPath } from './Landscape.js';
-import { periscopes } from '../game/World.js';
+import { landscapeType, isInteriorPuck } from './Landscape.js';
 import { buildBoardGraph } from '../game/AIEngine.js';
 import { formatTileCoord } from '../game/GameEngine.js';
 
@@ -274,7 +273,7 @@ export function buildOrteliusFacePolygons(rotVerts, edgeSteps = 8) {
     return { fillPolys, strokePolys, iconAnchors, edgeIndices: Array.from({ length: M }, (_, i) => edgeIndex(i)), enclosesPole: 0 };
 }
 
-function drawMarker(ctx, kind, x, y, size, opening) {
+function drawMarker(ctx, kind, x, y, size, opening, scope) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(size, size);
@@ -293,21 +292,45 @@ function drawMarker(ctx, kind, x, y, size, opening) {
         ctx.fill();
     };
     if (kind === 'scope') {
-        ctx.fillStyle = '#f9f9db';
-        ctx.fillRect(-.18, -.83, .33, 1.1);
-        ctx.fillRect(-.18, -.86, .8, .38);
-        ctx.fillStyle = '#202a42';
-        ctx.fillRect(.44, -.86, .24, .38);
+        const { level, ripple } = scope;
+        if (ripple < 1) {
+            ctx.strokeStyle = 'rgba(185,243,255,' + (1-ripple)*.8 + ')';
+            ctx.lineWidth = .09;
+            ctx.beginPath();
+            ctx.ellipse(0,.24,.2+ripple,.09+ripple*.48,0,.18,4.9);
+            ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.rect(-1,-1.5,2,1.8);
+        ctx.clip();
+        ctx.translate(0,1.5*(1-level));
+        ctx.lineCap = 'round';
+        ctx.lineWidth = .3;
+        ctx.strokeStyle = '#394e5d';
+        ctx.beginPath();
+        ctx.moveTo(-.1,.38);
+        ctx.lineTo(-.1,-.51);
+        ctx.quadraticCurveTo(-.1,-.83,.22,-.83);
+        ctx.lineTo(.58,-.83);
+        ctx.stroke();
+        ctx.fillStyle = '#b3c5ce';
+        ctx.fillRect(.24,-1,.34,.34);
+        ctx.fillStyle = '#0b253e';
+        ctx.beginPath();
+        ctx.ellipse(.58,-.83,.1,.18,0,0,TWO_PI);
+        ctx.fill();
     } else if (kind === 'silo') {
-        disk('#dadde0', 1);
-        disk('#282336', .84);
-        ctx.fillStyle = '#ffd044';
-        for (const side of [-1, 1]) {
-            const dx = side * (.34 + opening * .55);
-            ctx.fillRect(dx - .27, -.48, .54, .96);
-            ctx.fillStyle = '#432d19';
-            ctx.fillRect(dx - .27, -.1, .54, .2);
-            ctx.fillStyle = '#ffd044';
+        disk('#293632',1);
+        disk('#829263',.87);
+        disk('#161b16',.74);
+        for (const side of [-1,1]) {
+            const dx = side*(.32+opening*.55);
+            ctx.fillStyle = '#5e713c';
+            ctx.fillRect(dx-.27,-.51,.54,1.02);
+            ctx.fillStyle = '#ffb725';
+            for (const offset of [-.32,0,.32]) ctx.fillRect(dx-.13,offset-.06,.26,.12);
+            ctx.fillStyle = '#ff3b22';
+            ctx.fillRect(side*.91-.095,-.1,.19,.2);
         }
     } else if (kind === 'crater') {
         disk('#aaadb4', 1);
@@ -491,11 +514,10 @@ export class OrteliusMapView {
         if (this.visible) this._animateRipples();
     }
 
-    addFlight(fromVec3, toVec3, duration, nuke = false) {
-        if (!fromVec3 || !toVec3) return;
+    addFlight(path, duration, nuke = false) {
         this.flights.push({
             nuke,
-            path: flightPath(fromVec3, toVec3),
+            path,
             startTime: Date.now(),
             duration: Math.max(100, duration)
         });
@@ -593,7 +615,7 @@ export class OrteliusMapView {
 
             for (let i = 0; i < this._projectedVertices.length; i++) {
                 const pv = this._projectedVertices[i];
-                if (state.isTorpedoTargeting && !state.vertexOwners.has(pv.vIdx)) continue;
+                if (state.torpedoTargets && !state.torpedoTargets.has(pv.vIdx)) continue;
                 const dx = x - pv.cx;
                 const dy = y - pv.cy;
                 const d2 = dx * dx + dy * dy;
@@ -603,7 +625,7 @@ export class OrteliusMapView {
                 }
             }
 
-            const silo = !state.isTorpedoTargeting && state.canInteract && this._projectedFaces.find(p =>
+            const silo = !state.torpedoTargets && state.canInteract && this._projectedFaces.find(p =>
                 state.world.silos.has(p.faceIdx) && state.faceOwners.get(p.faceIdx) === state.playerId &&
                 p.polys.some(poly => this._pointInPoly(x, y, poly)));
             const selected = silo && bestDistSq > (hitRadius * .52) ** 2 ? silo.faceIdx : null;
@@ -686,7 +708,7 @@ export class OrteliusMapView {
         const vRot = vertices.map(v => rotateSpherePoint(v, this.centralMeridian, this.centerLat));
         const vLonLat = vRot.map(rot => vec3ToLonLat(rot));
 
-        const scopes = periscopes(state.world);
+        const scopes = state.scopes;
         const now = Date.now();
         this.flights = this.flights.filter(t => now - t.startTime < t.duration);
         const launch = this.flights.find(t => t.nuke);
@@ -774,11 +796,11 @@ export class OrteliusMapView {
                 const fCx = anchor.cx;
                 const fCy = anchor.cy;
 
-                const kind = scopes.has(fIdx) ? 'scope' : landscapeType(state.world, fIdx, state.regions);
+                const kind = scopes?.has(fIdx) ? 'scope' : landscapeType(state.world, fIdx, state.regions);
                 if (kind !== 'water') {
                     const opening = launch && state.launchSource === fIdx
                         ? Math.min(1, (now - launch.startTime) / (.24 * launch.duration)) : 0;
-                    drawMarker(ctx, kind, fCx, fCy, markerSize, opening);
+                    drawMarker(ctx, kind, fCx, fCy, markerSize, opening, scopes?.get(fIdx));
                 }
 
                 // Draw unopened Mystery Box as a festive present box with cross ribbon & bow
@@ -790,11 +812,19 @@ export class OrteliusMapView {
                     const by = fCy - h / 2;
 
                     // Red wrapped gift box
-                    ctx.fillStyle = '#d6222a';
+                    const wrap = ctx.createLinearGradient(bx,by,bx+w,by+h);
+                    wrap.addColorStop(0,'#ff5353');
+                    wrap.addColorStop(1,'#911022');
+                    ctx.fillStyle = wrap;
                     ctx.fillRect(bx, by, w, h);
                     ctx.strokeStyle = '#ffffff';
                     ctx.lineWidth = 1.2;
                     ctx.strokeRect(bx, by, w, h);
+
+                    ctx.fillStyle = '#850b23';
+                    ctx.fillRect(bx, by+h*.26,w,h*.09);
+                    ctx.fillStyle = '#f42c39';
+                    ctx.fillRect(bx-1,by,w+2,h*.26);
 
                     // Golden cross ribbon
                     const rib = Math.max(2.5, boxR * 0.34);
@@ -810,20 +840,6 @@ export class OrteliusMapView {
                     ctx.ellipse(fCx + rib * 0.9, by - 1.5, rib * 0.9, rib * 0.55, 0.35, 0, TWO_PI);
                     ctx.stroke();
 
-                    // Large high-contrast '?' badge in center
-                    ctx.fillStyle = '#1b1024';
-                    ctx.beginPath();
-                    ctx.arc(fCx, fCy, boxR * 0.72, 0, TWO_PI);
-                    ctx.fill();
-                    ctx.strokeStyle = '#ffd700';
-                    ctx.lineWidth = 1.2;
-                    ctx.stroke();
-
-                    ctx.fillStyle = '#ffffff';
-                    ctx.font = `bold ${Math.max(10, Math.round(boxR * 1.15))}px monospace`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText('?', fCx, fCy + 0.5);
                 }
 
                 if (isNukeHover) {
@@ -862,21 +878,23 @@ export class OrteliusMapView {
 
         const canInteract = state.canInteract !== false;
         for (let vIdx = 0; vIdx < vertices.length; vIdx++) {
+            if (isInteriorPuck(state.world, vIdx)) continue;
             const { lon, lat } = vLonLat[vIdx];
             const p = projectOrtelius(lon, lat);
             const c = this._toCanvas(p.x, p.y);
             this._projectedVertices.push({ vIdx, cx: c.cx, cy: c.cy });
 
             const ownerId = vertexOwners.get(vIdx);
-            const isHovered = canInteract && !isNukeTargeting && this.hoveredVertex === vIdx;
+            const target = state.torpedoTargets?.has(vIdx);
+            const isHovered = canInteract && !isNukeTargeting && this.hoveredVertex === vIdx && (!state.torpedoTargets || target);
 
             if (ownerId !== undefined && players[ownerId]) {
                 ctx.beginPath();
-                ctx.arc(c.cx, c.cy, isHovered ? puckRadius * 1.25 : puckRadius, 0, TWO_PI);
+                ctx.arc(c.cx, c.cy, puckRadius * (isHovered ? 1.4 : target ? 1.2 : 1), 0, TWO_PI);
                 ctx.fillStyle = `#${players[ownerId].color.getHexString()}`;
                 ctx.fill();
-                ctx.strokeStyle = isHovered ? '#ffffff' : '#111111';
-                ctx.lineWidth = isHovered ? 2.5 : 1.5;
+                ctx.strokeStyle = isHovered ? '#ffffff' : target ? '#62f3ff' : '#111111';
+                ctx.lineWidth = isHovered || target ? 2.5 : 1.5;
                 ctx.stroke();
             } else if (!isHovered && graph.vertexToFaces[vIdx].some(f => faceOwners.has(f) || state.world.fallout.has(f))) {
                 ctx.beginPath();

@@ -6,6 +6,26 @@ import { version } from './package.json';
 
 const LOGS_DIR = path.join(__dirname, 'logs', 'v' + version);
 
+// A match open during a release keeps writing to its original recording.
+// Only the first request carries config, subsequent events just carry the ID.
+function recordingPath(gameId, gameVersion) {
+    const root = path.dirname(LOGS_DIR);
+    const filename = gameId + '.json';
+    const current = path.join(LOGS_DIR, filename);
+    if (gameVersion === version || fs.existsSync(current)) return current;
+    if (typeof gameVersion === 'string' && /^\d+\.\d+\.\d+$/.test(gameVersion)) {
+        const dir = path.join(root, 'v' + gameVersion);
+        fs.mkdirSync(dir, { recursive: true });
+        return path.join(dir, filename);
+    }
+    for (const dir of fs.readdirSync(root)) {
+        if (!/^v\d+\.\d+\.\d+$/.test(dir)) continue;
+        const previous = path.join(root, dir, filename);
+        if (fs.existsSync(previous)) return previous;
+    }
+    return current;
+}
+
 function ensureLogsDir() {
     if (!fs.existsSync(LOGS_DIR)) {
         fs.mkdirSync(LOGS_DIR, { recursive: true });
@@ -67,7 +87,7 @@ export default defineConfig({
                         }
 
                         if (req.method === 'GET' && requestedId) {
-                            const filePath = path.join(LOGS_DIR, `${requestedId}.json`);
+                            const filePath = recordingPath(requestedId);
                             if (!fs.existsSync(filePath)) {
                                 res.statusCode = 404;
                                 res.setHeader('Content-Type', 'application/json');
@@ -90,7 +110,7 @@ export default defineConfig({
                                     return;
                                 }
 
-                                const filePath = path.join(LOGS_DIR, `${gameId}.json`);
+                                const filePath = recordingPath(gameId, payload.config?.version);
                                 let record = {
                                     gameId,
                                     startedAt: payload.startedAt || new Date().toISOString(),

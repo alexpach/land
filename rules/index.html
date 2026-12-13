@@ -107,32 +107,43 @@
     <div class="rules-container">
         <h1>Game Rules</h1>
 
+        <h2>Setting up</h2>
+        <ul>
+            <li>Choose 2 to 8 players. Use <strong>+ Human</strong> to add a person or <strong>+ AI</strong> for a random model. Type a name on a human card. Tap a portrait to change color, player type or AI level.</li>
+            <li>Your browser remembers the lineup in a cookie. Choose <strong>AI Tournament</strong> to compare bots. Each pair plays the same seed twice, taking turns going first.</li>
+        </ul>
         <h2>Winning territory</h2>
         <ul>
             <li>Each tile is worth one point. The goal is the number of playable tiles divided by the player count, rounded down, plus one. Gray tiles never count.</li>
             <li>Choose 1 to 6 moves per turn in match setup, normally 3. Tap an empty corner to place a puck. Tap it again this turn to undo if it touches none of your land.</li>
             <li>Spend a move to remove an opponent's puck unless it touches their land. Placing yours there costs another move.</li>
-            <li>Friendly pucks joined by edges form walls. Enclose less than half the globe to claim the playable tiles and corners inside, including enemy territory and any loaded silos.</li>
-            <li>Sand marks the coast. Connected land grows hills and snowy peaks. Your color follows the outer border.</li>
+            <li>Friendly pucks joined by edges form walls. Enclose less than half the globe to claim the playable tiles and corners inside, including enemy territory and any loaded silos. One placement can close several regions. Each must be smaller than half the globe, and smaller regions resolve first.</li>
+            <li>Sand marks the coast. Connected land grows hills and snowy peaks. Your color follows the outer border. Pucks surrounded by their owner's land are hidden but still count.</li>
         </ul>
         <h2>Presents and silos</h2>
         <ul>
-            <li>Capture a pentagon with a present. Gain 1 to 3 moves, lose 1 or 2 moves, trigger a bomb or build a silo. Unused penalties carry over.</li>
-            <li>A bomb removes the pentagon's pucks and unclaims the tile and its neighbors.</li>
-            <li>A <strong>silo</strong> stays on the pentagon. Save it at the risk of losing it to a rival, or tap the silo and then any tile to launch once.</li>
-            <li>The target loses all its corner pucks, present, silo or submarine. It becomes permanently neutral gray fallout. Neighboring land stays claimed. The goal updates immediately and can end the game.</li>
+            <li>Each of the 12 presents rolls independently the first time its pentagon is captured.</li>
+            <li><strong>35% Silo.</strong> A loaded silo stays on the tile. Its current owner can tap it and then any tile to launch once. A rival who takes the tile can use the silo.</li>
+            <li><strong>25% Bonus.</strong> Gain 1, 2 or 3 moves this turn.</li>
+            <li><strong>15% Torpedo.</strong> Bank one torpedo. You keep it even if you lose the tile.</li>
+            <li><strong>15% Penalty.</strong> Lose 1 or 2 moves. Unused penalties carry over.</li>
+            <li><strong>10% Bomb.</strong> Clear the pentagon's pucks and unclaim it and its neighbors, destroying silos there.</li>
+            <li><strong>After a silo launch</strong> the target loses all its corner pucks, present, silo or submarine. It becomes permanently neutral gray fallout. Neighboring land stays claimed. The goal updates immediately and can end the game.</li>
         </ul>
         <h2>Submarines</h2>
         <ul>
             <li>One hidden submarine starts per player. After each player's turn it moves one edge across blue water, staying put if trapped. Submarines avoid land, presents, fallout and one another. Pucks on water edges are fine.</li>
             <li>Every 3 to 5 turns a periscope appears for one turn. Use sightings in <strong>LOG</strong> to estimate where the submarine could have gone.</li>
-            <li>Surround a submarine, even while hidden, to remove it for good and earn a torpedo. Select <strong>TORPEDO</strong>, then tap any puck. That puck and all pucks one edge away disappear. Land, scores and silos stay intact.</li>
+            <li>Surround a submarine, even while hidden, to remove it for good and earn a torpedo. Torpedoes from presents and submarines work alike.</li>
+            <li>Select <strong>TORPEDO</strong> and tap a highlighted puck touching both claimed land and blue water. The shot starts at the shore nearest your last placement, even on a rival coast. It follows blue tiles sharing edges. Land, pentagons and gray tiles block its path.</li>
+            <li>The hit removes the target and any reachable shore pucks one edge away, including your own. Inland pucks, open-water pucks, land, scores and silos stay intact.</li>
         </ul>
         <h2>Controls and endgame</h2>
         <ul>
             <li>Launches are free on your turn. Fire before your last move ends the turn. Both attacks can hit friendly and protected pucks. Use <strong>CANCEL</strong> or Escape before targeting to keep your shot.</li>
             <li>Drag to rotate or pan. Switch between <strong>MAP</strong> and <strong>GLOBE</strong> at any time. Open <strong>LOG</strong> to download the game as JSON.</li>
-            <li>Use <strong>PASS</strong> when every corner around unclaimed playable land is filled. The yellow ring marks a suggested move. Steal a marked enemy puck, then place yours there. The highest score wins when all playable land is claimed, everyone passes or no productive move remains. Equal high scores draw.</li>
+            <li><strong>MENU</strong> pauses play. Read the rules or choose <strong>RESUME</strong> to keep playing. Starting over requires confirming <strong>END MATCH</strong>.</li>
+            <li><strong>PASS</strong> appears on your turn once every corner around unclaimed playable tiles is filled. Cancel any targeting first. The yellow ring marks a suggested move. Steal a marked enemy puck, then place yours there. The highest score wins when all playable land is claimed, everyone passes or no productive move remains. Equal high scores draw.</li>
         </ul>
 
         <a href="../" class="back-btn">Back to Game</a>

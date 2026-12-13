@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { Mesh, PerspectiveCamera, SphereGeometry, Vector2, Vector3 } from 'three';
 import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
 import { buildBoardGraph, simulateCaptures, chooseAIMove, isVertexProtected } from './game/AIEngine.js';
 import {
@@ -13,6 +14,7 @@ import {
     resolveTurnMaxMoves
 } from './game/GameEngine.js';
 import { projectOrtelius, wrapLongitude, rotateSpherePoint, buildOrteliusFacePolygons } from './ui/OrteliusMapView.js';
+import { canvasPointer, fitGlobeCamera, pickGlobePin } from './ui/GlobePicking.js';
 import { GameLogger } from './game/GameLogger.js';
 import {
     BAKEOFF_ENTRANTS,
@@ -286,9 +288,13 @@ describe('GameEngine', () => {
         expect(formatTileCoord(connectivity, 0)).toMatch(/^[PH]\d{2}$/);
     });
 
-    it('rolls four present outcomes and never grants a torpedo', () => {
-        const outcomes = [.1, .4, .55, .75, .99].map(r => rollMysteryBoxReward({ rng: () => r }).type);
-        expect(outcomes).toEqual(['BONUS', 'PENALTY', 'BOMB', 'NUKE', 'NUKE']);
+    it('rolls all five rewards in the specified proportions', () => {
+        const counts = {};
+        for (let percent = 0; percent < 100; percent++) {
+            const { type } = rollMysteryBoxReward({ rng: () => percent / 100 });
+            counts[type] = (counts[type] || 0) + 1;
+        }
+        expect(counts).toEqual({ BONUS: 25, PENALTY: 15, BOMB: 10, NUKE: 35, TORPEDO: 15 });
     });
 
     it('retains the adjacent land damage of a box bomb', () => {
@@ -378,6 +384,47 @@ describe('GameEngine', () => {
         expect(sim.capturedComponents.length).toBeGreaterThanOrEqual(2);
         expect(sim.capturedComponents[0]).toEqual([nextFace]);
         expect(sim.capturedComponents[0].length).toBe(1);
+    });
+});
+
+describe('Globe viewport and touch picking', () => {
+    const rect = { left: 12, top: 30, width: 390, height: 820 };
+
+    function portraitCamera() {
+        const camera = new PerspectiveCamera(75, 1, 0.1, 100);
+        camera.position.z = 5;
+        fitGlobeCamera(camera, rect);
+        camera.updateMatrixWorld();
+        return camera;
+    }
+
+    it('projects equal horizontal and vertical offsets to equal portrait canvas distances', () => {
+        const camera = portraitCamera();
+        const x = new Vector3(1, 0, 0).project(camera).x * rect.width;
+        const y = new Vector3(0, 1, 0).project(camera).y * rect.height;
+
+        expect(x).toBeCloseTo(y, 8);
+        expect(canvasPointer(12, 30, rect, new Vector2()).toArray()).toEqual([-1, 1]);
+    });
+
+    it('accepts a nearby touch and skips an occluded pin closer to the tap', () => {
+        const camera = portraitCamera();
+        const globe = new Mesh(new SphereGeometry(2, 32, 24));
+        const supports = [
+            new Vector3(0, 0, -2),
+            new Vector3(0.18, 0, 2).setLength(2)
+        ];
+        globe.geometry.userData.connectivity = { vertices: supports };
+        const touch = {
+            clientX: rect.left + rect.width / 2,
+            clientY: rect.top + rect.height / 2,
+            rect, camera, globe, terrain: { mesh: globe, supports },
+            pinRadius: 0.04, canTarget: () => true
+        };
+
+        expect(pickGlobePin(touch)).toBe(1);
+        expect(pickGlobePin({ ...touch, canTarget: index => index === 0 })).toBeNull();
+        expect(pickGlobePin({ ...touch, clientY: touch.clientY + 30 })).toBeNull();
     });
 });
 
@@ -713,6 +760,7 @@ describe('TournamentEngine', () => {
         });
 
         expect(res.aborted).toBe(false);
+        expect(res.config).toMatchObject({ version: '2.0.1', ruleset: 'coastal-torpedoes-v1' });
         expect(res.matches.length).toBe(2);
         expect(res.standings.length).toBe(2);
         expect(phases).toContain('match_complete');

@@ -1,3 +1,5 @@
+import { buildBoardGraph } from '../game/AIEngine.js';
+import { makeWake } from './WaterEffects.js';
 import * as THREE from 'three';
 import { regionsFor, createTerrain } from './Terrain.js';
 import { periscopes } from '../game/World.js';
@@ -29,20 +31,45 @@ function dispose(group) {
     });
 }
 
+export function isInteriorPuck(world, index) {
+    const owner = world.vertexOwners.get(index);
+    if (owner === undefined) return false;
+    const faces = buildBoardGraph(world.connectivity).vertexToFaces[index];
+    return faces.every(f => world.faceOwners.get(f) === owner);
+}
+
 function silo(root, color) {
-    part(root, new THREE.CylinderGeometry(.43, .52, .18, 12), 0x4c5365, 0, .16, 0);
-    part(root, new THREE.CylinderGeometry(.4, .43, .055, 12), color, 0, .27, 0);
-    part(root, new THREE.CylinderGeometry(.34, .34, .03, 18), 0x151924, 0, .30, 0);
+    const green = 0x485c32;
+    const steel = 0x202b29;
+    const drum = (top, bottom, height, y, tint) =>
+        part(root, new THREE.CylinderGeometry(top,bottom,height,12),tint,0,y,0);
+    drum(.52,.61,.20,.17,steel);
+    drum(.50,.54,.12,.268,green);
+    drum(.46,.48,.045,.334,color);
+    drum(.435,.46,.048,.365,steel);
+    drum(.383,.383,.018,.393,0x080e0d);
+    for (const side of [-1,1]) {
+        part(root,new THREE.BoxGeometry(.12,.18,.52),green,side*.49,.29,0);
+        part(root,new THREE.BoxGeometry(.084,.04,.36),steel,side*.49,.391,0);
+        for (const end of [-1,1]) {
+            part(root,new THREE.CylinderGeometry(.036,.055,.06,8),0x899374,side*.48,.402,end*.222);
+        }
+        part(root,new THREE.SphereGeometry(.044,8,5),0xff3820,side*.49,.415,0,false);
+    }
     const doors = [];
     for (const side of [-1, 1]) {
         const door = new THREE.Group();
         root.add(door);
-        const plate = part(door, new THREE.CylinderGeometry(.337, .337, .05, 14, 1, false,
-            side < 0 ? Math.PI : 0, Math.PI), 0xffc942, 0, .34, 0);
+        const plate = part(door, new THREE.CylinderGeometry(.36,.37,.06,20,1,false,
+            side < 0 ? Math.PI : 0, Math.PI), 0x667744, 0, .421, 0);
         plate.position.x = side * .014;
-        for (let i = -1; i <= 1; i++) {
-            const stripe = part(door, new THREE.BoxGeometry(.11, .01, .078), 0x30313c, side * .143, .37, i * .165);
-            stripe.rotation.y = side * .52;
+        for (const y of [-1,1]) {
+            part(door,new THREE.BoxGeometry(.24,.022,.038),green,side*.155,.457,y*.165);
+        }
+        for (let i = -2; i <= 2; i++) {
+            const stripe = part(door,new THREE.BoxGeometry(.076,.016,.091),
+                i%2 ? 0xf8b928 : steel,side*.078,.471,i*.092);
+            stripe.rotation.y = side*.46;
         }
         doors.push(door);
     }
@@ -50,10 +77,66 @@ function silo(root, color) {
 }
 
 function periscope(root) {
-    part(root, new THREE.CylinderGeometry(.075, .085, .36, 10), 0x384354, 0, .21, 0);
-    part(root, new THREE.CylinderGeometry(.081, .081, .075, 10), 0xffc933, 0, .29, 0);
-    part(root, new THREE.BoxGeometry(.33, .17, .17), 0xf5f4e0, .08, .43, 0);
-    part(root, new THREE.BoxGeometry(.04, .13, .14), 0x18354c, .26, .43, 0);
+    const tube = new THREE.Group();
+    root.add(tube);
+    const steel = 0x425160;
+    part(tube, new THREE.CylinderGeometry(.066,.08,.69,14),steel,0,.018,0);
+    part(tube, new THREE.CylinderGeometry(.073,.073,.047,14),0xe1ae42,0,.267,0);
+    const bend = new THREE.TorusGeometry(.107,.066,10,12,Math.PI/2);
+    part(tube,bend,steel,.107,.355,0).rotation.z = Math.PI/2;
+    for (const [x,r,len,color] of [[.16,.084,.18,0xb0b9b9],[.237,.092,.046,0x202b32],[.263,.072,.01,0x0f526c]]) {
+        part(tube,new THREE.CylinderGeometry(r,r,len,16),color,x,.462,0).rotation.z = Math.PI/2;
+    }
+    part(tube,new THREE.SphereGeometry(.018,7,5),0xc9ffff,.27,.489,.023,false);
+    return { tube, wake:makeWake(root), root, level:1, ripple:1 };
+}
+
+// Only use public sightings. The retiring model dives where it was seen,
+// never on the hidden tile that the submarine moved to.
+function scopeAnimation(world, anchorAt) {
+    const scopes = new Map();
+    function sync(time = performance.now()/1000) {
+        const visible = periscopes(world);
+        for (const [f, marker] of scopes) {
+            if (visible.has(f) === marker.rising) continue;
+            marker.start = time;
+            marker.from = marker.level;
+            marker.rising = visible.has(f);
+        }
+        for (const f of visible) {
+            if (scopes.has(f)) continue;
+            const marker = periscope(anchorAt(f));
+            scopes.set(f, Object.assign(marker, { rising:true, start:time, from:0, level:0 }));
+        }
+    }
+    function animate(time, demo = false) {
+        let moving = false;
+        for (const [f, m] of scopes) {
+            let age = Math.max(0, time - m.start);
+            if (demo) {
+                const phase = (time + 1.5 + f % 4) % 10;
+                m.rising = phase < 6;
+                m.from = m.rising ? 0 : 1;
+                age = m.rising ? phase : phase - 6;
+            }
+            m.level = THREE.MathUtils.lerp(m.from, Number(m.rising), THREE.MathUtils.smoothstep(age,0,.65));
+            m.tube.visible = m.level > 0;
+            m.tube.position.y = -.565 * (1-m.level) + .012 * Math.sin(time*3+f);
+            m.tube.rotation.y = -.66 + .58*Math.sin(time*.83+f);
+            m.ripple = Math.min(1, age/1.18);
+            m.wake(m.ripple);
+            if (age < 1.25) moving = true;
+            else if (!demo && !m.rising) {
+                dispose(m.root);
+                scopes.delete(f);
+            }
+        }
+        return moving;
+    }
+    // Rebuilding terrain mid-turn should not replay a surfacing.
+    sync(-2);
+    animate(0);
+    return { scopes, updateScopes:sync, animateScopes:animate };
 }
 
 export function buildLandscape(world) {
@@ -73,18 +156,7 @@ export function buildLandscape(world) {
     }
     for (const f of world.silos) doors.set(f, silo(anchorAt(f), players[faceOwners.get(f)].color));
 
-    // Surfacing doesn't change the coastline. Only rebuild the small markers.
-    let markers = [];
-    function updateScopes() {
-        markers.forEach(dispose);
-        markers = [...periscopes(world)].map(f => {
-            const anchor = anchorAt(f);
-            periscope(anchor);
-            return anchor;
-        });
-    }
-    updateScopes();
-    return { root, doors, terrain, regions, updateScopes, dispose: () => dispose(root) };
+    return { root, doors, terrain, regions, ...scopeAnimation(world, anchorAt), dispose: () => dispose(root) };
 }
 
 // Travel along a great circle with a parabolic height profile. A fixed axis

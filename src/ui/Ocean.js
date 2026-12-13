@@ -3,36 +3,50 @@ import * as THREE from 'three';
 // Planet-space swells keep the reflection continuous around the globe,
 // including across the projection seam and both poles.
 export function oceanMaterial() {
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .39 });
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .64 });
     const clock = { value: 0 };
     material.userData.clock = clock;
     material.onBeforeCompile = shader => {
         shader.uniforms.oceanTime = clock;
-        shader.vertexShader = 'varying vec3 seaNormal; varying vec3 coastPosition;\n' + shader.vertexShader.replace(
-            '#include <begin_vertex>', '#include <begin_vertex>\ncoastPosition = position; seaNormal = normalMatrix * position;');
+        shader.vertexShader = 'varying mat3 seaBasis; varying vec3 coastPosition;\n' + shader.vertexShader.replace(
+            '#include <begin_vertex>', '#include <begin_vertex>\ncoastPosition = position; seaBasis = normalMatrix;');
         shader.fragmentShader = `
-            varying vec3 seaNormal, coastPosition;
+            varying mat3 seaBasis;
+            varying vec3 coastPosition;
             uniform float oceanTime;
-            float swell(vec3 p) {
-                float t = oceanTime * .65;
-                vec3 q = sin(p.yzx * 13. + t) + cos(p.zxy * 7. - t);
-                return dot(sin(p * 57. + 1.6*q + t), cos(p.yzx * 45. + q - t)) * .33;
+            // Sum travelling waves and their gradients in object space. Warping
+            // the shorter wavelengths breaks the regularity of long crests.
+            vec4 oceanWaves(vec3 p) {
+                vec3 warp = .026 * sin(p.yzx*12. + p.zxy*5. + oceanTime*.47);
+                vec3 q = p + warp;
+                vec3 a = vec3(30., 11., -13.);
+                vec3 b = vec3(-19., 46., 27.);
+                vec3 c = vec3(94., 41., -52.);
+                vec3 d = vec3(-123., 52., 111.);
+                vec4 phase = vec4(dot(a,q),dot(b,q),dot(c,q),dot(d,q))
+                    - oceanTime * vec4(1.75,2.1,3.2,4.1);
+                vec4 waves = sin(phase);
+                vec4 slope = cos(phase) * vec4(.0031,.0017,.00068,.00032);
+                return vec4(a*slope.x+b*slope.y+c*slope.z+d*slope.w,
+                    dot(waves, vec4(.46,.28,.17,.09)));
             }
         ` + shader.fragmentShader.replace('#include <color_fragment>', `
             #include <color_fragment>
             vec3 sea = normalize(coastPosition);
-            float wave = swell(sea);
+            vec4 swell = oceanWaves(sea);
             bool water = diffuseColor.b > diffuseColor.r * 2. && diffuseColor.g > .01;
             if (water) {
-                float current = sin(9.*sea.y + 3.*sin(sea.x*7.)) * cos(sea.z*12. + sea.x*5.);
-                float foam = .48 + .21*current + .19*wave + .11*swell(sea*3.1);
-                diffuseColor.rgb = mix(vec3(.004,.039,.132), vec3(.012,.26,.39), foam);
+                float shoal = .5 + .25*sin(11.*sea.y+3.*sin(sea.x*6.)) + .21*cos(13.*sea.z + sea.x*6.);
+                diffuseColor.rgb = mix(vec3(.003,.043,.159),vec3(.008,.239,.35), shoal);
+                diffuseColor.rgb *= 1. + .18*swell.w;
             }
         `).replace('#include <normal_fragment_maps>', `
             #include <normal_fragment_maps>
             if (water) {
-                vec3 ripple = vec3(wave, swell(sea.zxy * 2.), swell(sea.yzx * 3.1));
-                normal = normalize(normalize(seaNormal) + ripple*.062);
+                vec3 slope = swell.xyz - sea * dot(sea, swell.xyz);
+                normal = normalize(seaBasis * (sea - .7*slope));
+                float rim = pow(1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.), 3.);
+                diffuseColor.rgb += vec3(.04,.14,.21)*rim;
             }
         `);
     };

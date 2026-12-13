@@ -1,6 +1,7 @@
 import manifest from '../../package.json' with { type: 'json' };
 
 export const GAME_VERSION = manifest.version;
+export const RULESET = 'coastal-torpedoes-v1';
 
 export class GameLogger {
     constructor() {
@@ -22,7 +23,7 @@ export class GameLogger {
         this.startedAt = new Date().toISOString();
         this.events = [];
         this.turnNumber = 1;
-        this.config = { ...config, version: GAME_VERSION };
+        this.config = { ...config, version: GAME_VERSION, ruleset: RULESET };
         this.players = players.map(p => ({
             id: p.id,
             name: p.name,

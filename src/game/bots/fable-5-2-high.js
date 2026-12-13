@@ -1,3 +1,4 @@
+import { PRESENT_ODDS, presentValue } from '../Presents.js';
 import { specialMove } from '../SpecialStrategy.js';
 /**
  * Fable 5.2 High: bakeoff bot for The Game of Land (strategy id: fable-5-2-high).
@@ -27,8 +28,7 @@ import { buildBoardGraph } from '../AIEngine.js';
 // Tunables
 // ---------------------------------------------------------------------------
 const WIN = 40;        // value of a majority win, in tiles
-const BOX_BASE = 0.8;  // expected tile swing of opening a mystery box (bomb excluded)
-const BOMB_P = 0.16;   // bomb probability
+const BOX_BASE = presentValue(.5, 1.5, .8);  // expected tile swing of opening a mystery box (bomb excluded)
 const BOX_POT = 0.6;   // extra potential weight of an unopened pentagon
 const SHARE = 0.6;     // average share of a tile's cost actually paid (neighbors share vertices)
 const SLACK = 2;       // extra moves of budget beyond an even split of the empty vertices
@@ -41,7 +41,8 @@ const REPLY_C = 12;    // candidates per node of the reply search
 const OPTIMISM = 0.15; // weight of the pre-reply value when ranking checked plans
 const ENC_TESTS = 400;   // cap on exact enclosure simulations per finder call
 const ENC_PLANS = 3;     // own enclosure plans injected into the search
-const ENC_DEFENSES = 8;  // defensive first moves tried against an enclosure threat
+const ENC_DEFENSES = 12; // defensive first moves tried against an enclosure threat
+const ENC_WALK = 80;     // wall pucks walked from a threat when looking for vulnerable ones
 
 const graphCache = new WeakMap();
 
@@ -136,9 +137,9 @@ function openBox(g, fo, bon, p, f) {
     for (let e = g.eOff[f]; e < g.eOff[f + 1]; e++) {
         const o = fo[g.eN[e]];
         if (o === p) own++;
-        else if (o >= 0) bon[o] -= BOMB_P;
+        else if (o >= 0) bon[o] -= PRESENT_ODDS.BOMB;
     }
-    bon[p] += BOX_BASE - BOMB_P * (1 + own);
+    bon[p] += BOX_BASE - PRESENT_ODDS.BOMB * (1 + own);
 }
 
 /** Exact placement with flood-fill enclosure capture, smallest component first, stop at majority. */
@@ -678,19 +679,24 @@ export function chooseMove(context) {
             const addCand = (v) => {
                 if (cands.length < ENC_DEFENSES && !cands.includes(v) && isLegal(g, st, me, v)) cands.push(v);
             };
+            // The gaps themselves, then the threatening wall walked outward from them: any
+            // vulnerable wall puck is a valid break, however far from the gap it sits.
+            const walk = [];
+            const walked = new Set();
             for (const th of threats) {
                 if (th.gain < 2) continue;
                 for (const v of th.verts) {
                     addCand(v);
-                    for (let k = 0; k < 3; k++) {
-                        const nb = g.vN[v * 3 + k];
-                        if (nb < 0 || st.vo[nb] !== next) continue;
-                        addCand(nb);
-                        for (let k2 = 0; k2 < 3; k2++) {
-                            const nb2 = g.vN[nb * 3 + k2];
-                            if (nb2 >= 0 && st.vo[nb2] === next) addCand(nb2);
-                        }
-                    }
+                    if (!walked.has(v)) { walked.add(v); walk.push(v); }
+                }
+            }
+            for (let wi = 0; wi < walk.length && wi < ENC_WALK && cands.length < ENC_DEFENSES; wi++) {
+                for (let k = 0; k < 3; k++) {
+                    const nb = g.vN[walk[wi] * 3 + k];
+                    if (nb < 0 || walked.has(nb) || st.vo[nb] !== next) continue;
+                    walked.add(nb);
+                    walk.push(nb);
+                    addCand(nb);
                 }
             }
             let best = null;
@@ -698,7 +704,9 @@ export function chooseMove(context) {
                 const c = childOf(g, st, me, d, T);
                 const enc = c.won >= 0 ? [] : findEnclosures(g, c, next, oppBudget, ENC_PLANS);
                 let danger = 0;
-                for (let i = 0; i < enc.length; i++) danger += enc[i].gain * (i === 0 ? 100 : 1);
+                // Cheaper closures are more dangerous, so a plug or a steal that only raises the
+                // closing cost still counts as progress toward pushing it past one turn.
+                for (let i = 0; i < enc.length; i++) danger += enc[i].gain * (i === 0 ? 100 : 1) * (4 - enc[i].cost);
                 const val = leafValue(g, c, n, me);
                 if (!best || danger < best.danger || (danger === best.danger && val > best.val)) best = { d, st: c, enc, danger, val };
             }

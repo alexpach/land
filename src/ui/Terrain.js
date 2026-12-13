@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import { buildBoardGraph } from '../game/AIEngine.js';
 import { createSeededRng } from '../game/Random.js';
+import { wildlifeSites, createWildlife } from './Wildlife.js';
 
 const noise = new SimplexNoise({ random: createSeededRng('land-relief') });
 const smooth = THREE.MathUtils.smoothstep;
@@ -47,8 +48,6 @@ export function regionsFor(world) {
             ranked.splice(ranked.indexOf(next), 1);
         }
         for (const f of ranked.slice(0, Math.ceil(size * .31))) region.hills.add(f);
-        region.pastures = new Set(ranked.filter(f => !region.hills.has(f))
-            .filter((_, i) => size >= 12 && i % 14 === 0));
     }
     return regions;
 }
@@ -65,6 +64,12 @@ function faceCenter(board, f) {
     return indices.reduce((v, i) => v.add(board.vertices[i]), new THREE.Vector3()).divideScalar(indices.length);
 }
 
+function landHeight(shore, rise, broad, detail, grain, ridge) {
+    const crags = .78 + .25 * ridge + .125 * detail + .05 * grain;
+    return .008 + .056 * smooth(shore, 0, .21) + smooth(shore, 0, .37) *
+        (.036 + broad * .046 + detail * .012 + rise * crags);
+}
+
 // A single shared triangulation allows both height and lighting normals to
 // flow across the old hex edges. Sample noise in planet space, never in UVs.
 export function createTerrain(world, regions, root) {
@@ -78,8 +83,7 @@ export function createTerrain(world, regions, root) {
     const shared = new Map();
     const rim = new Float32Array(vertices.length);
     const vegetation = [];
-    const trails = [];
-    const meadows = [];
+    const trails = new Map();
     const ridges = new Map();
     const boundaries = new Map();
     for (const [f, region] of regions) {
@@ -87,6 +91,13 @@ export function createTerrain(world, regions, root) {
         const peak = region.peaks.has(f);
         const growth = Math.min(1, region.faces.length / 32);
         const relief = peak ? .79 + growth * .38 : region.hills.has(f) ? .26 + growth * .13 : .04;
+        if (peak) {
+            // At the center the peak has full relief and no shoreline falloff.
+            const p = centers[f];
+            const height = landHeight(1, relief, sample(p, 1.35 / unit), sample(p, 5.2 / unit),
+                sample(p, 12 / unit), 1 - Math.abs(sample(p, 3.1 / unit)));
+            if (!region.summit || height > region.summit.height) region.summit = { face: f, height };
+        }
         const sources = [{ center: centers[f], height: relief, width: r * (peak ? 1.22 : .94) }];
         const edges = [];
         for (const { neighbor: n, v1, v2 } of faceNeighbors[f]) {
@@ -100,6 +111,7 @@ export function createTerrain(world, regions, root) {
         boundaries.set(f, edges);
     }
 
+    const sites = wildlifeSites(world, regions);
     const temp = new THREE.Vector3();
     for (const f of [...regions.keys(), ...world.fallout]) {
         const region = regions.get(f);
@@ -114,7 +126,7 @@ export function createTerrain(world, regions, root) {
         const rng = createSeededRng(4001 + f);
         const color = new THREE.Color();
         const samples = [];
-        const grazing = region?.pastures?.has(f);
+        const grazing = ['bear', 'rabbit', 'deer'].includes(sites.get(f));
         const trail = [];
         const trailRow = Math.round(segments * .45);
         const owner = world.players[region?.owner]?.color;
@@ -147,9 +159,7 @@ export function createTerrain(world, regions, root) {
                     rise = Math.max(rise, s.height * shape * shape * (1.45 - .45 * shape));
                 }
                 const ridge = 1 - Math.abs(sample(p, 3.1 / unit));
-                const inland = smooth(shore, 0, .37);
-                const crags = .78 + .25 * ridge + .125 * detail + .05 * grain;
-                h = .008 + .056 * smooth(shore, 0, .21) + inland * (.036 + broad * .046 + detail * .012 + rise * crags);
+                h = landHeight(shore, rise, broad, detail, grain, ridge);
                 if (silo) h = THREE.MathUtils.lerp(.093, h, smooth(d, .49, .77));
                 const alpine = h + .054 * broad + .043 * detail + .032 * grain;
                 color.copy(palette.meadow).lerp(palette.grass, smooth(broad + detail * .28, -.5, .8));
@@ -216,7 +226,7 @@ export function createTerrain(world, regions, root) {
                 prev = line;
             }
         }
-        if (trail.length) trails.push({ radius, curve: new THREE.CatmullRomCurve3(trail, true) });
+        if (trail.length) trails.set(f, new THREE.CatmullRomCurve3(trail, true));
         if (!samples.length) continue;
         // Sample clusters from the actual ground so tree trunks stay rooted on slopes.
         const planted = [];
@@ -231,7 +241,6 @@ export function createTerrain(world, regions, root) {
             vegetation.push({ p, radius, rng, rock: spot.h > .33 || rng() < .12, pine: spot.h > .19 || spot.broad < -.14 });
             for (let k = 0; k < 3; k++) colors[spot.index * 3 + k] *= .47;
         }
-        if (size >= 9 && !region.peaks.has(f)) meadows.push({ center, radius, region, f });
     }
     const supports = corners.map((v, i) => v.clone().setLength(Math.max(v.length(), rim[i])));
     const geometry = new THREE.BufferGeometry();
@@ -243,10 +252,8 @@ export function createTerrain(world, regions, root) {
     mesh.receiveShadow = mesh.castShadow = true;
     root.add(mesh);
     plant(root, vegetation, board.faces.length > 180);
-    const fly = wildlife(root, meadows);
-    const run = herds(root, trails);
-    const animate = time => { fly(time); run(time); };
-    return { mesh, tileLookup, corners, supports, centers, animate, herds: trails.length, treeCount: vegetation.filter(v => !v.rock).length };
+    const animate = createWildlife(root, sites, trails, centers, board);
+    return { mesh, tileLookup, corners, supports, centers, animate, sites, herds: trails.size, treeCount: vegetation.filter(v => !v.rock).length };
 }
 
 // Batch the forest by geometry, including shaded trunks, layered fir crowns,
@@ -303,53 +310,6 @@ function plant(root, vegetation, distant) {
     }
 }
 
-// Small flocks follow the island's tangent plane. Each bird banks into the
-// turn with independently hinged wings and a tapered, forward-facing body.
-function wildlife(root, meadows) {
-    const groups = new Map();
-    for (const field of meadows) {
-        if (!groups.has(field.region)) groups.set(field.region, []);
-        groups.get(field.region).push(field);
-    }
-    const flock = [];
-    for (const [region, fields] of groups) {
-        fields.sort((a,b) => a.f-b.f);
-        for (let j = 0; j < Math.ceil(region.faces.length / 18); j++) {
-            const {center, radius, f} = fields[Math.floor(j * fields.length / Math.ceil(region.faces.length / 18))];
-            const q = new THREE.Quaternion().setFromUnitVectors(up, center.clone().normalize());
-            for (let k = -1; k <= 1; k++) flock.push({center, radius, q, phase: f * 5.2, k});
-        }
-    }
-    if (!flock.length) return () => {};
-    const positions = new THREE.BufferAttribute(new Float32Array(flock.length * 27), 3);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', positions);
-    const birds = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xfff7e2, side: THREE.DoubleSide }));
-    birds.frustumCulled = false;
-    root.add(birds);
-    const v = new THREE.Vector3();
-    const animate = time => {
-        let index = 0;
-        for (const {center, radius, q, phase, k} of flock) {
-            const t = time * .64 + phase + Math.abs(k) * .19;
-            const r = 1.23 + .17 * k;
-            const flap = .077 * Math.sin(time * 6.2 + phase + k * 4);
-            const point = (x,y,z) => {
-                v.set((r+x)*Math.cos(t) - z*Math.sin(t), .79 + .07*Math.sin(t*2) + y, (r+x)*Math.sin(t) + z*Math.cos(t));
-                v.multiplyScalar(radius).applyQuaternion(q).add(center);
-                positions.setXYZ(index++, v.x,v.y,v.z);
-            };
-            point(0,0,.097); point(-.023,0,-.081); point(.023,0,-.081);
-            for (const sign of [-1,1]) {
-                point(0,0,.045); point(.136*sign,flap+.026*sign,-.048); point(0,0,-.035);
-            }
-        }
-        positions.needsUpdate = true;
-    };
-    animate(0);
-    return animate;
-}
-
 // Fine detail follows the relief in object space. Blend out subpixel grain
 // with screen derivatives to avoid shimmer when the planet rotates.
 function groundMaterial(unit) {
@@ -389,61 +349,4 @@ function groundMaterial(unit) {
         `);
     };
     return material;
-}
-
-// Small deer run in pairs on closed paths sampled directly from the meadow
-// triangles. Animate all articulated parts in one instanced draw.
-function herds(root, trails) {
-    if (!trails.length) return () => {};
-    const parts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1),
-        new THREE.MeshStandardMaterial({roughness:.92}), trails.length * 2 * 12);
-    parts.castShadow = true;
-    parts.frustumCulled = false;
-    root.add(parts);
-    const animal = new THREE.Object3D(), joint = new THREE.Object3D();
-    const matrix = new THREE.Matrix4();
-    const brown = new THREE.Color(0x964b1f), cream = new THREE.Color(0xffe4ae), hoof = new THREE.Color(0x381f16);
-    const forward = new THREE.Vector3();
-    let index;
-    const part = (x, y, z, w, h, length, color, tilt = 0) => {
-        joint.position.set(x,y,z);
-        joint.scale.set(w,h,length);
-        joint.rotation.x = tilt;
-        joint.updateMatrix();
-        matrix.multiplyMatrices(animal.matrix, joint.matrix);
-        parts.setMatrixAt(index, matrix);
-        parts.setColorAt(index++, color);
-    };
-    const animate = time => {
-        index = 0;
-        for (const {curve, radius} of trails) {
-            for (let i = 0; i < 2; i++) {
-                const t = (time * .12 + i * .18) % 1;
-                const stride = time * 12 + i * 2.3;
-                curve.getPointAt(t, animal.position);
-                animal.up.copy(animal.position).normalize();
-                animal.lookAt(curve.getPointAt((t + .012) % 1, forward));
-                animal.scale.setScalar(radius * (i ? .89 : 1));
-                animal.updateMatrix();
-                const y = .107 + Math.abs(Math.sin(stride)) * .014;
-                part(0,y,0,.04,.047,.101,brown);
-                part(0,y+.042,.08,.028,.07,.028,brown,.53);
-                part(0,y+.096,.124,.028,.029,.047,brown);
-                part(0,y+.089,.168,.014,.014,.014,hoof);
-                part(0,y+.025,-.096,.019,.026,.026,cream);
-                part(0,y-.021,.004,.032,.022,.075,cream);
-                for (const side of [-1,1]) {
-                    part(side*.021,y+.13,.104,.01,.026,.013,brown,-.35);
-                    for (const end of [-1,1]) {
-                        const swing = .63 * Math.sin(stride + side * .65) * end;
-                        part(side*.02,y-.055,end*.065 - Math.sin(swing)*.048,.009,.061,.012,hoof,swing);
-                    }
-                }
-            }
-        }
-        parts.instanceMatrix.needsUpdate = true;
-        parts.instanceColor.needsUpdate = true;
-    };
-    animate(0);
-    return animate;
 }

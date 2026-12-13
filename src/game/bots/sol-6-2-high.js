@@ -1,5 +1,7 @@
+import { PRESENT_ODDS, presentValue } from '../Presents.js';
 import { specialMove } from '../SpecialStrategy.js';
 import { buildBoardGraph } from '../AIEngine.js';
+import { torpedoHits, torpedoRoutes } from '../World.js';
 
 const EMPTY = -1;
 const WIN_VALUE = 100000;
@@ -13,6 +15,54 @@ function compareMoves(a, b) {
     return b.value - a.value || a.vertex - b.vertex;
 }
 
+function targetForCapture(context, launch) {
+    const { connectivity, faceOwners, vertexOwners, fallout, silos, scores, players,
+        mysteryBoxData, movesRemaining, playerId: me } = context;
+    const graph = buildBoardGraph(connectivity);
+    const nuke = launch.type === 'nuke';
+    const nextGoal = Math.floor((graph.faceCount - fallout.size - 1) / players.length) + 1;
+    if (nuke && scores[me] >= nextGoal) return launch;
+
+    const routes = nuke ? null : torpedoRoutes(context, me);
+    const candidates = nuke ? graph.faceVertices.keys() : routes.keys();
+    let best = launch;
+    let bestScore = -Infinity;
+    for (const target of new Set([launch.target, ...candidates])) {
+        const owner = nuke ? faceOwners.get(target) : vertexOwners.get(target);
+        if (owner === me || (nuke && (fallout.has(target) ||
+            scores.some((score, p) => p !== me && score - Number(p === owner) >= nextGoal)))) continue;
+        const hits = nuke ? graph.faceVertices[target].filter(v => vertexOwners.has(v))
+            : torpedoHits(context, routes, target);
+        const removed = new Set(hits);
+        const territory = nuke && owner !== undefined ? 3 + scores[owner] / graph.faceCount + (silos.has(target) ? 5 : 0) : 0;
+        const damage = hits.reduce((sum, v) => sum + (vertexOwners.get(v) === me ? -1.6 : 1), territory);
+
+        // Only count a closure that uses a gap freed by removing a rival puck.
+        let followup = 0;
+        const openings = new Set(hits.filter(v => vertexOwners.get(v) !== me).flatMap(v => graph.vertexToFaces[v]));
+        for (const face of openings) {
+            const defender = faceOwners.get(face);
+            if (fallout.has(face) || defender === me || (nuke && face === target)) continue;
+            let gaps = 0;
+            let blocked = false;
+            for (const v of graph.faceVertices[face]) {
+                if (removed.has(v) || !vertexOwners.has(v)) gaps++;
+                else if (vertexOwners.get(v) !== me) blocked = true;
+            }
+            if (blocked || gaps > movesRemaining) continue;
+            const present = mysteryBoxData?.has(face) && mysteryBoxData.get(face) !== false;
+            const capture = 4 - 0.75 * (gaps - 1) + (defender !== undefined ? 2 : 0) + (silos.has(face) ? 3 : 0);
+            followup = Math.max(followup, capture * (present ? 1 - PRESENT_ODDS.BOMB : 1));
+        }
+        const value = damage + followup;
+        if (value > bestScore) {
+            bestScore = value;
+            best = { ...launch, target };
+        }
+    }
+    return best;
+}
+
 class TurnSearch {
     constructor(graph, context) {
         this.graph = graph;
@@ -23,7 +73,7 @@ class TurnSearch {
         this.landValue = compact ? 190 : 100;
         this.lockValue = compact ? 9 : 7;
         this.rivalWeight = compact ? 0.78 : 0.73;
-        this.boxReward = compact ? 34 : 19;
+        this.boxReward = compact ? presentValue(25, 65, 35) : presentValue(15, 35, 20);
         this.firstLandValue = compact ? 20 : 0;
         this.threatWeight = compact ? 0.8 : 1;
         this.captureTempo = compact ? 8 : 0;
@@ -37,6 +87,17 @@ class TurnSearch {
         this.boxes = Uint8Array.from(graph.faceIsPentagon, (pentagon, face) =>
             pentagon && (!context.mysteryBoxData ||
                 (context.mysteryBoxData.has(face) && context.mysteryBoxData.get(face) !== false)));
+        if (context.scores?.length && context.scores.every(score => score === 0) && context.turnsSinceCapture >= 6) {
+            // In an opening exchange, grow a wall outside the rival's current
+            // front. Replacing a puck there often just restores last turn's board.
+            const rival = v => context.vertexOwners.has(v) && context.vertexOwners.get(v) !== this.me;
+            this.openingWeights = graph.faceVertices.map((corners, face) => {
+                if (graph.fallout.has(face)) return 0;
+                if (corners.some(rival)) return 0.25;
+                if (corners.some(v => graph.vertexNeighbors[v].some(rival))) return 0.75;
+                return 2.5;
+            });
+        }
         this.visited = new Uint16Array(graph.faceCount);
         this.queue = new Int32Array(graph.faceCount);
         this.visit = 0;
@@ -112,7 +173,7 @@ class TurnSearch {
                     else if (position.faces[neighbor] !== EMPTY) enemyCollateral++;
                 }
                 // Expected move rewards, inventory value and loss if the box explodes.
-                reward += this.boxReward + 12 * enemyCollateral - 20 * collateral;
+                reward += this.boxReward + PRESENT_ODDS.BOMB * (75 * enemyCollateral - 125 * collateral);
                 risk += collateral;
             }
             if (position.scores[player] + gain >= this.threshold) {
@@ -190,10 +251,11 @@ class TurnSearch {
             const baseCost = corners.length + occupied;
             // Early boxes accelerate expansion. Late boxes expose adjacent claimed land.
             const weight = this.boxes[face] ? 1.2 - 0.045 * protectedCount : 1;
+            const openingWeight = this.openingWeights?.[face] ?? 1;
             const ours = count[player];
             const base = progress(ours, protectedCount - locked[player], baseCost - 2 * ours);
-            totals[player] += weight * base;
-            let emptyDelta = progress(ours + 1, protectedCount - locked[player], baseCost - 2 * ours - 1) - base;
+            totals[player] += weight * openingWeight * base;
+            let emptyDelta = openingWeight * (progress(ours + 1, protectedCount - locked[player], baseCost - 2 * ours - 1) - base);
             let stealDelta = 0;
 
             for (let rival = 0; rival < this.players; rival++) {
@@ -219,8 +281,8 @@ class TurnSearch {
                 if (vertices[vertex] === EMPTY) {
                     priority[vertex] += weight * emptyDelta;
                 } else if (vertices[vertex] !== player) {
-                    priority[vertex] += weight * (oursAfterSteal - base +
-                        (canFollowSteal ? 0.55 * (followup - oursAfterSteal) : 0.12 * stealDelta));
+                    priority[vertex] += weight * (openingWeight * (oursAfterSteal - base) +
+                        (canFollowSteal ? 0.55 * openingWeight * (followup - oursAfterSteal) : 0.12 * stealDelta));
                 }
             }
         }
@@ -264,7 +326,7 @@ class TurnSearch {
         // An earlier box can consume the moves needed for a later win. Only
         // give an unconditional win to a line that survives both uncertainties.
         const safeWin = position.boxesOpened === 0 && scores[this.me] - risk >= this.threshold;
-        const won = outcome?.winning ? (safeWin ? 1 : 0.84 ** Math.max(1, position.boxesOpened + outcome.boxesOpened)) : 0;
+        const won = outcome?.winning ? (safeWin ? 1 : (1 - PRESENT_ODDS.BOMB) ** Math.max(1, position.boxesOpened + outcome.boxesOpened)) : 0;
         return {
             vertices, faces, scores, won, risk, steals,
             boxesOpened: position.boxesOpened + (outcome?.boxesOpened || 0),
@@ -339,7 +401,7 @@ class TurnSearch {
             if (!components.length) return;
             const outcome = this.captureOutcome(position, player, components);
             const value = outcome.value - 15 * (cost - 1) +
-                (outcome.winning ? (outcome.certain ? WIN_VALUE : WIN_VALUE * 0.84) : 0);
+                (outcome.winning ? (outcome.certain ? WIN_VALUE : WIN_VALUE * (1 - PRESENT_ODDS.BOMB)) : 0);
             plans.push({ holes, cost, value, outcome });
         };
 
@@ -398,7 +460,7 @@ class TurnSearch {
                 if (components.length) {
                     outcome = this.captureOutcome(position, this.me, components);
                     value += outcome.value * 0.85;
-                    if (outcome.winning) value += outcome.certain ? WIN_VALUE : WIN_VALUE * 0.84;
+                    if (outcome.winning) value += outcome.certain ? WIN_VALUE : WIN_VALUE * (1 - PRESENT_ODDS.BOMB);
                 }
             }
             choices.push({ vertex, outcome, value });
@@ -553,7 +615,7 @@ class TurnSearch {
 
 export function chooseMove(context) {
     const action = specialMove(context);
-    if (action) return action;
+    if (action !== null) return typeof action === 'object' ? targetForCapture(context, action) : action;
     const graph = buildBoardGraph(context.connectivity);
     if (!graph || graph.vertexCount === 0 || graph.faceCount === 0) return EMPTY;
     const search = new TurnSearch(graph, context);

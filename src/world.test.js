@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3, Color } from 'three';
 import { buildBoardGraph } from './game/AIEngine.js';
+import { specialMove } from './game/SpecialStrategy.js';
 import { canPass, closingMove, computeEnclosedCaptures } from './game/GameEngine.js';
 import { createSeededRng, getBoard, runSimulatedMatch } from './game/TournamentEngine.js';
-import { createWorld, advanceFleet, periscopes, claimTile, resolveStrike, winningScore, worldEnd } from './game/World.js';
+import { createWorld, advanceFleet, periscopes, claimTile, canLaunch, legalStrike, torpedoRoutes, resolveStrike, winningScore, worldEnd } from './game/World.js';
+import { waterPath } from './ui/WaterRoute.js';
 import { BAKEOFF_ENTRANTS, BUILTIN_STRATEGIES, DEFAULT_AI_STRATEGY, isLegalMove, dispatchStrategyMove, getSelectableAIStrategies, registerDiscoveredBotModules, registerStrategyModule, unregisterStrategy } from './game/StrategyRegistry.js';
 import { landscapeType, buildLandscape, flightPath } from './ui/Landscape.js';
 import * as astra63 from './game/bots/astra-6-3-high.js';
@@ -128,7 +130,22 @@ describe('Land 2.0', () => {
         }
     });
 
-    it('retires a caught sub and spends exactly one torpedo on a puck and direct neighbors', () => {
+    it('banks a present torpedo once without moving or removing a submarine', () => {
+        const w = setup();
+        const f = [...w.mysteryBoxData.keys()][0];
+        const fleet = structuredClone(w.submarines);
+        w.rng = () => .55;
+        w.players[0].torpedoes = 1;
+        expect(claimTile(w, 0, f)).toMatchObject({ caught: false, reward: { type: 'TORPEDO', moveDelta: 0 } });
+        expect(w.players[0].torpedoes).toBe(2);
+        expect(w.silos.has(f)).toBe(false);
+        expect(w.submarines).toEqual(fleet);
+        expect(claimTile(w, 1, f).reward).toBeUndefined();
+        expect(w.players[1].torpedoes).toBe(0);
+        expect(w.players[0].torpedoes).toBe(2);
+    });
+
+    it('retires a caught sub and spares the adjacent puck in open water', () => {
         const w = setup();
         const graph = buildBoardGraph(w.connectivity);
         const f = w.submarines[0].face;
@@ -137,8 +154,10 @@ describe('Land 2.0', () => {
         advanceFleet(w);
         expect(w.submarines).toHaveLength(1);
         const target = graph.faceVertices[f][0];
-        const hit = [target, ...graph.vertexNeighbors[target]];
-        for (const v of hit) w.vertexOwners.set(v, v === target ? 1 : 0);
+        w.players[0].lastPuckIndex = target;
+        const hit = [target, ...graph.vertexNeighbors[target].filter(v => graph.faceVertices[f].includes(v))];
+        for (const v of graph.vertexNeighbors[target]) w.vertexOwners.set(v, 0);
+        w.vertexOwners.set(target, 1);
         const survivors = [...w.vertexOwners.keys()].filter(v => !hit.includes(v));
         expect(resolveStrike(w, 0, { type: 'torpedo', target: -1 })).toBeNull();
         expect(resolveStrike(w, 0, { type: 'torpedo', target }).removedVertices).toEqual(hit);
@@ -148,18 +167,58 @@ describe('Land 2.0', () => {
         expect(w.faceOwners.get(f)).toBe(0);
     });
 
-    it('accounts for friendly and enemy losses without changing the land score', () => {
+    it('spares an inland neighbor while counting both players’ coastal losses', () => {
         const w = setup();
         const records = [];
         w.log = (...args) => records.push(args);
-        const graph = buildBoardGraph(w.connectivity);
-        w.players[0].torpedoes = 1;
-        w.vertexOwners.set(0, 1);
-        graph.vertexNeighbors[0].forEach((v,i) => w.vertexOwners.set(v, i % 2));
-        const hit = resolveStrike(w, 0, { type:'torpedo', target:0 });
-        expect(hit.losses).toEqual([2, 2]);
-        expect(records[0][3]).toMatchObject({ losses:[2,2], destroyedPucks:4, scores:[0,0], destroyedTiles:0 });
-        expect(w.vertexOwners.size).toBe(0);
+        // Faces 0, 1 and 2 surround vertex 0. Vertex 1 borders water tile 3.
+        w.faceOwners = new Map([[0, 0], [1, 1], [2, 0]]);
+        w.scores = [2, 1];
+        w.vertexOwners = new Map([[0, 0], [1, 1], [2, 0], [3, 1]]);
+        Object.assign(w.players[0], { torpedoes: 1, lastPuckIndex: 2 });
+        expect(resolveStrike(w, 0, { type: 'torpedo', target: 0 })).toBeNull();
+        expect(w.players[0].torpedoes).toBe(1);
+        const hit = resolveStrike(w, 0, { type: 'torpedo', target: 1 });
+        expect(hit.losses).toEqual([1, 2]);
+        expect(records[0][3]).toMatchObject({ losses:[1,2], destroyedPucks:3, scores:[2,1], destroyedTiles:0 });
+        expect([...w.vertexOwners]).toEqual([[0, 0]]);
+    });
+
+    it('launches at the nearest shore and follows only connected blue tiles in both views', () => {
+        const w = setup();
+        // On Small, leave a bent channel between beaches on 2 and 21.
+        w.faceOwners = new Map([[2, 0], [21, 1]]);
+        w.connectivity.faces.forEach((_, f) => {
+            if (![2, 0, 3, 19, 21].includes(f)) w.fallout.add(f);
+        });
+        w.vertexOwners = new Map([[16, 0], [27, 1], [1, 1]]);
+        const shot = { type: 'torpedo', target: 27 };
+        const player = w.players[0];
+        player.torpedoes = 1;
+        expect(canLaunch(w, 0)).toBe(false);
+        player.lastPuckIndex = 16;
+        expect(legalStrike(w, 0, { ...shot, target: 1 })).toBe(false);
+        for (const obstruction of [w.fallout, w.faceOwners, w.mysteryBoxData]) {
+            if (obstruction === w.fallout) obstruction.add(3);
+            else obstruction.set(3, 0);
+            expect(resolveStrike(w, 0, shot)).toBeNull();
+            expect(player.torpedoes).toBe(1);
+            obstruction.delete(3);
+        }
+        w.fallout.add(3);
+        player.lastPuckIndex = 27;
+        expect([...torpedoRoutes(w, 0).keys()]).toEqual([27]);
+        player.lastPuckIndex = 16;
+        w.fallout.delete(3);
+        const arrival = torpedoRoutes(w, 0).get(27);
+        const path = waterPath(w.connectivity, arrival, 27);
+        const { vertices } = w.connectivity;
+        expect(path(0).distanceTo(vertices[16].clone().lerp(vertices[0], .5))).toBeLessThan(1e-6);
+        expect(path(1).distanceTo(vertices[27])).toBeLessThan(1e-6);
+        const logs = [];
+        w.log = (...args) => logs.push(args);
+        expect(resolveStrike(w, 0, shot).removedVertices).toEqual([27]);
+        expect(logs[0][3].water).toEqual([0, 3, 19]);
     });
 
     it('protects engine topology, private positions, timers and inventories against a bot', () => {
@@ -214,6 +273,18 @@ describe('Land 2.0', () => {
         }
     });
 
+    it('breaks a long opening stalemate by extending a wall on an empty corner', () => {
+        const w = setup();
+        const graph = buildBoardGraph(w.connectivity);
+        w.vertexOwners.set(0, 0);
+        w.vertexOwners.set(graph.vertexNeighbors[0][0], 1);
+        const ctx = { ...w, playerId: 0, movesRemaining: 3 };
+        expect(specialMove({ ...ctx, turnsSinceCapture: 8 })).toBeNull();
+        const v = specialMove({ ...ctx, turnsSinceCapture: 16 });
+        expect(w.vertexOwners.has(v)).toBe(false);
+        expect(graph.vertexNeighbors[0]).toContain(v);
+    });
+
     it('gives every installed strategy the same launch and full-board pass choices', () => {
         const modules = import.meta.glob('./game/bots/*.js', { eager: true });
         const installed = Object.fromEntries(Object.entries(modules).map(([key, mod]) => [key.replace('./game/', './'), mod]));
@@ -234,6 +305,7 @@ describe('Land 2.0', () => {
                 expect(choose()).toMatchObject({ isLegal: true, move: { type: 'nuke', source, target } });
                 w.silos.clear();
                 w.players[0].torpedoes = 1;
+                w.players[0].lastPuckIndex = w.connectivity.faces[source].indices[0];
                 expect(choose()).toMatchObject({ isLegal: true, move: { type: 'torpedo' } });
                 w.players[0].torpedoes = 0;
                 w.connectivity.vertices.forEach((_, v) => w.vertexOwners.set(v, 1));
@@ -320,7 +392,12 @@ describe('Land 2.0', () => {
         const first = play();
         const actions = r => r.events.map(({ turn, action, targetIndex, details }) => [turn, action, targetIndex, details]);
         expect(actions(first)).toEqual(actions(play()));
-        expect(first.config.version).toBe('2.0.0');
+        expect(first.config.version).toBe('2.0.1');
+        expect(first.config.ruleset).toBe('coastal-torpedoes-v1');
+        const presents = first.events.filter(e => e.action === 'MYSTERY_BOX');
+        expect(presents.some(e => e.details.result === 'TORPEDO')).toBe(true);
+        expect(first.summary.silosBuiltByPlayer).toEqual(first.players.map(p =>
+            presents.filter(e => e.playerIndex === p.id && e.details.result === 'NUKE').length));
         expect(first.summary.winThreshold).toBe(Math.floor((42 - first.summary.fallout.length) / 2) + 1);
         expect(first.summary.illegalMovesByPlayer).toEqual([0, 0]);
     });

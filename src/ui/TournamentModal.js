@@ -16,13 +16,7 @@ import {
     runTournamentAsync
 } from '../game/TournamentEngine.js';
 
-function escapeHtml(str) {
-    return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from './escapeHtml.js';
 
 function formatEndReason(reason, isTurnCapped) {
     if (isTurnCapped || reason === 'turn_cap') {

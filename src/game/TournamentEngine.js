@@ -19,7 +19,7 @@ import {
     resolveTurnMaxMoves
 } from './GameEngine.js';
 import { createWorld, advanceFleet, claimTile, worldEnd, winningScore, resolveStrike } from './World.js';
-import { GameLogger, GAME_VERSION } from './GameLogger.js';
+import { GameLogger, GAME_VERSION, RULESET } from './GameLogger.js';
 import {
     DEFAULT_BOT_BUDGET_MS,
     dispatchStrategyMove,
@@ -96,6 +96,7 @@ export function runSimulatedMatch({
         difficulty: sid,
         strategyId: sid,
         color: SIM_COLORS[idx % SIM_COLORS.length],
+        lastPuckIndex: null,
         torpedoes: 0,
         nextTurnPenalty: 0
     }));
@@ -110,6 +111,7 @@ export function runSimulatedMatch({
     let logger = null;
     const config = {
         version: GAME_VERSION,
+        ruleset: RULESET,
         mapSize,
         totalFaces: graph.faceCount,
         totalVertices: graph.vertexCount,
@@ -243,6 +245,7 @@ export function runSimulatedMatch({
                     }
                 } else {
                     vertexOwners.set(v, player.id);
+                    player.lastPuckIndex = v;
                     consecutiveNoMoveTurns = 0;
                     movesInTurn++;
                     logEvent(player, 'PLACE', v);
@@ -270,7 +273,7 @@ export function runSimulatedMatch({
                                 Object.assign(details, { appliedNow: pen.appliedNow, carryover: pen.carryover });
                             } else if (reward.type === 'BONUS') {
                                 maxMovesInTurn += reward.moveDelta;
-                            } else {
+                            } else if (reward.type === 'NUKE') {
                                 silosBuiltByPlayer[player.id]++;
                             }
                             logEvent(player, 'MYSTERY_BOX', faceIdx, details);
@@ -325,7 +328,7 @@ export function runSimulatedMatch({
             startedAt: logger.startedAt,
             updatedAt: new Date().toISOString(),
             status: 'completed',
-            config,
+            config: logger.config,
             players: logger.players,
             summary: {
                 ...logger.summary,
@@ -653,6 +656,7 @@ export async function runTournamentAsync({
     const result = {
         aborted: Boolean(signal && signal.aborted),
         config: {
+            version: GAME_VERSION, ruleset: RULESET,
             entrants: [...entrants],
             mapSize,
             movesPerTurn,

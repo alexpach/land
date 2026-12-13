@@ -15,7 +15,7 @@ export function createWorld({ connectivity, vertexOwners, faceOwners, mysteryBox
 
 function ocean(w, f) {
     return w.connectivity.faces[f].type === 'hexagon' && !w.faceOwners.has(f) &&
-        !w.fallout.has(f) && !(w.mysteryBoxData.has(f) && w.mysteryBoxData.get(f) !== false);
+        !w.fallout.has(f) && !(w.mysteryBoxData?.has(f) && w.mysteryBoxData.get(f) !== false);
 }
 
 function interval(w) {
@@ -102,6 +102,7 @@ export function claimTile(w, playerId, f) {
     w.mysteryBoxData.set(f, false);
     const reward = rollMysteryBoxReward({ rng: w.rng });
     let damage;
+    if (reward.type === 'TORPEDO') actor.torpedoes++;
     if (reward.type === 'NUKE') w.silos.add(f);
     if (reward.type === 'BOMB') {
         const blast = computeBlastArea(w.connectivity, f, w.vertexOwners, w.faceOwners);
@@ -119,30 +120,92 @@ export function worldEnd(w, skips = 0) {
         skips, w.players.some(p => canLaunch(w, p.id)), w.fallout);
 }
 
+// Compare shore edge midpoints to the last placement, even if that puck
+// was later lost. Bot snapshots have plain xyz coordinates, not Vector3s.
+function launchShore(w, graph, last) {
+    const { vertices } = w.connectivity;
+    let nearest = null;
+    let best = Infinity;
+    for (const face of w.faceOwners.keys()) {
+        for (const edge of graph.faceNeighbors[face]) {
+            if (!ocean(w, edge.neighbor)) continue;
+            const a = vertices[edge.v1], b = vertices[edge.v2];
+            const distance = ((a.x + b.x) / 2 - last.x) ** 2 +
+                ((a.y + b.y) / 2 - last.y) ** 2 + ((a.z + b.z) / 2 - last.z) ** 2;
+            if (distance < best) {
+                nearest = edge;
+                best = distance;
+            }
+        }
+    }
+    return nearest;
+}
+
+// Start once, before considering any target. Each breadth-first step
+// records the shared edge into a blue tile for playback in either view.
+export function torpedoRoutes(w, id) {
+    const targets = new Map();
+    const player = w.players[id];
+    const last = w.connectivity.vertices[player?.lastPuckIndex];
+    if (!player?.torpedoes || !last || !w.vertexOwners.size) return targets;
+    const graph = buildBoardGraph(w.connectivity);
+    const shore = launchShore(w, graph, last);
+    if (!shore) return targets;
+    const seen = new Set();
+    const queue = [];
+    function enter({ neighbor, v1, v2 }, previous) {
+        if (seen.has(neighbor) || !ocean(w, neighbor)) return;
+        seen.add(neighbor);
+        queue.push({ face: neighbor, v1, v2, previous });
+    }
+    enter(shore, null);
+    for (const step of queue) {
+        for (const edge of graph.faceNeighbors[step.face]) {
+            if (w.faceOwners.has(edge.neighbor)) {
+                for (const v of [edge.v1, edge.v2]) {
+                    if (w.vertexOwners.has(v) && !targets.has(v)) targets.set(v, step);
+                }
+            } else enter(edge, step);
+        }
+    }
+    return targets;
+}
+
+export function torpedoHits(w, routes, target) {
+    if (!routes.has(target)) return [];
+    const neighbors = buildBoardGraph(w.connectivity).vertexNeighbors[target];
+    return [target, ...neighbors.filter(v => routes.has(v))];
+}
+
 export function canLaunch(w, id) {
-    return (w.players[id].torpedoes > 0 && w.vertexOwners.size > 0) ||
+    return torpedoRoutes(w, id).size > 0 ||
         [...w.silos].some(f => w.faceOwners.get(f) === id);
 }
 
 export function legalStrike(w, id, move) {
     if (!Number.isInteger(move?.target)) return false;
-    if (move.type === 'torpedo') return w.players[id]?.torpedoes > 0 && w.vertexOwners.has(move.target);
+    if (move.type === 'torpedo') return torpedoRoutes(w, id).has(move.target);
     return move.type === 'nuke' && w.silos?.has(move.source) && w.faceOwners.get(move.source) === id &&
         move.target >= 0 && move.target < w.connectivity.faces.length;
 }
 
 export function resolveStrike(w, id, move) {
-    if (!legalStrike(w, id, move)) return null;
+    if (!move) return null;
     const { source, target } = move;
     const actor = w.players[id];
-    const graph = buildBoardGraph(w.connectivity);
     if (move.type === 'torpedo') {
+        const routes = torpedoRoutes(w, id);
+        const pucks = torpedoHits(w, routes, target);
+        if (!pucks.length) return null;
+        const water = [];
+        for (let step = routes.get(target); step; step = step.previous) water.push(step.face);
         actor.torpedoes--;
-        const pucks = [target, ...graph.vertexNeighbors[target]].filter(v => w.vertexOwners.has(v));
         return applyDamage(w, actor, 'TORPEDO_STRIKE', target, pucks, [], {
-            coord: formatVertexCoord(w.connectivity, target), victimId: w.vertexOwners.get(target)
+            coord: formatVertexCoord(w.connectivity, target), victimId: w.vertexOwners.get(target), water: water.reverse()
         });
     }
+    if (!legalStrike(w, id, move)) return null;
+    const graph = buildBoardGraph(w.connectivity);
     w.silos.delete(source);
     const prevOwner = w.faceOwners.get(target);
     const pucks = graph.faceVertices[target].filter(v => w.vertexOwners.has(v));

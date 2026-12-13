@@ -1,3 +1,4 @@
+import { PRESENT_ODDS, presentValue, rollMysteryBoxReward } from './Presents.js';
 /**
  * Strategic AI Engine for The Game of Land.
  * Pure logic with zero Three.js / DOM dependencies so it can be unit-tested
@@ -249,12 +250,8 @@ function scoreCaptureResult(graph, sim, state, evalPlayerId = state.playerId) {
         if (!hasUnopenedBox(pIdx, mysteryBoxData)) continue;
         const { ownAdjacent, oppAdjacent } = countBombExposure(graph, pIdx, evalPlayerId, faceOwners);
 
-        // 36% bonus, 32% silo, 16% penalty and 16% local bomb.
-        const positiveEV = 105;
-        const penaltyEV = 30;
-        const bombLossEV = 25 + ownAdjacent * 85;
-        const bombCollateralEV = oppAdjacent * 55;
-        score += positiveEV - penaltyEV + bombCollateralEV - bombLossEV;
+        const blastCost = 170 + ownAdjacent * 530 - oppAdjacent * 345;
+        score += presentValue(75, 120, 75) - PRESENT_ODDS.BOMB * blastCost;
     }
 
     return score;
@@ -544,15 +541,9 @@ function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited,
 
                     if (graph.faceIsPentagon[fIdx] && mb[fIdx]) {
                         mb[fIdx] = 0;
-                        const r = rng();
-                        if (r < 0.36) {
-                            // BONUS: +1, +2, or +3 moves
-                            bonusMoves += Math.floor(rng() * 3) + 1;
-                        } else if (r < 0.52) {
-                            // PENALTY: -1 or -2 moves
-                            bonusMoves -= (rng() < 0.6 ? 1 : 2);
-                        } else if (r < 0.68) {
-                            // BOMB (16%): blast pentagon and adjacent claimed faces
+                        const reward = rollMysteryBoxReward({ rng });
+                        bonusMoves += reward.moveDelta;
+                        if (reward.type === 'BOMB') {
                             const aff = new Set([fIdx]);
                             for (let m = 0; m < fvs.length; m++) {
                                 const fv = fvs[m];
@@ -568,7 +559,7 @@ function applyRolloutMove(graph, vo, fo, mb, scores, playerId, v, winT, visited,
                                     fo[af] = -1;
                                 }
                             }
-                        } // A silo is optional. Its value is accounted for in candidate scoring.
+                        } // Silo and torpedo value is included in capture scoring.
                     }
                 }
             }

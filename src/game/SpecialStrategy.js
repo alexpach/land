@@ -1,5 +1,6 @@
 import { buildBoardGraph, simulateCaptures, isVertexProtected } from './AIEngine.js';
 import { canPass, closingMove } from './GameEngine.js';
+import { torpedoHits, torpedoRoutes } from './World.js';
 
 // Optional policy shared by the installed bots. It sees only the same public
 // snapshot as the individual puck planners. Returning null defers to that planner.
@@ -8,7 +9,6 @@ export function specialMove(ctx) {
     if (!silos) return null;
     const graph = buildBoardGraph(connectivity);
     const source = [...silos].find(f => faceOwners.get(f) === me);
-    const torpedo = players[me]?.torpedoes > 0;
     const full = canPass(connectivity, vertexOwners, faceOwners, ctx.fallout);
     const value = v => !vertexOwners.has(v) ? 0 : vertexOwners.get(v) === me ? -1.6 : 1;
     let best = null;
@@ -28,14 +28,13 @@ export function specialMove(ctx) {
             }
         }
     }
-    if (torpedo) {
-        for (const [v, owner] of vertexOwners) {
-            if (owner === me) continue;
-            const score = graph.vertexNeighbors[v].reduce((s, n) => s + value(n), 1);
-            if (score > bestValue) {
-                bestValue = score;
-                best = { type: 'torpedo', target: v };
-            }
+    const routes = torpedoRoutes(ctx, me);
+    for (const v of routes.keys()) {
+        if (vertexOwners.get(v) === me) continue;
+        const score = torpedoHits(ctx, routes, v).reduce((s, n) => s + value(n), 0);
+        if (score > bestValue) {
+            bestValue = score;
+            best = { type: 'torpedo', target: v };
         }
     }
     if (best) return best;
@@ -67,17 +66,23 @@ export function specialMove(ctx) {
             if (capture.stolenFaces.some(f => silos.has(f))) return v;
         }
     }
-    // Late games can cycle between the same vulnerable corners. Finish a
-    // reachable loop, otherwise fill gaps and pass on a full board.
-    const stalled = ctx.turnsSinceCapture >= Math.max(8, players.length * 2);
-    if (graph.vertexCount - vertexOwners.size <= 4 || (stalled && vertexOwners.size > graph.vertexCount * .6)) {
+    // Repeated steals can also stall an opening. Give sparse boards twice as
+    // long before preferring a fresh corner over another exchange.
+    const crowded = vertexOwners.size > graph.vertexCount * .6;
+    const stallLimit = Math.max(8, players.length * 2) * (crowded ? 1 : 2);
+    if (graph.vertexCount - vertexOwners.size <= 4 || ctx.turnsSinceCapture >= stallLimit) {
         let empty = -1;
+        let bestSupport = -1;
         let steal = -1;
         for (let v = 0; v < graph.vertexCount; v++) {
             const owner = vertexOwners.get(v);
-            if (owner === undefined) empty = v;
-            else if (owner === me || ctx.movesRemaining < 2 || isVertexProtected(graph, v, owner, faceOwners)) continue;
-            if (graph.vertexNeighbors[v].filter(n => vertexOwners.get(n) === me).length < 2) continue;
+            if (owner !== undefined && (owner === me || ctx.movesRemaining < 2 || isVertexProtected(graph, v, owner, faceOwners))) continue;
+            const support = graph.vertexNeighbors[v].filter(n => vertexOwners.get(n) === me).length;
+            if (owner === undefined && support >= bestSupport) {
+                bestSupport = support;
+                empty = v;
+            }
+            if (support < 2) continue;
             if (!simulateCaptures(graph, vertexOwners, faceOwners, me, [v]).capturedFaces.length) continue;
             if (owner === undefined) return v;
             steal = v;

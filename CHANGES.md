@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.0.1] - 2026-12-13
+- Presents now award a silo 35% of the time, bonus moves 25%, a torpedo 15%, a penalty 15% and a bomb 10%. Bots use the same odds for planning.
+- Enter human names on player cards. Add a human or a random AI model separately, and remove individual players. Five robot portraits distinguish AI seats.
+- Spin the title planet by dragging. The globe now has more wildlife, gentler waves, detailed presents and silos, and periscopes with brief ripples.
+- Torpedoes follow connected water from the shore nearest your last placement. Only reachable shore pucks take damage. The globe, map and bots use the same routes.
+- PASS appears only when you can use it.
+- The lineup cookie remembers human names, colors and bots. MENU pauses play until you resume or confirm a new game.
+- Game logs and tournament exports identify the coastal rules. Tournament summaries now count silo awards separately from torpedo gifts.
+- Authors can test an individual bot against Hard and compare two frozen lineups with paired games on Small and Medium.
+- Eight model bots were revised after a fresh round robin. Their changes cover multi-tile captures, defensive walls, opening stalls and the cost of stealing a puck. The default remains Astra 6.3.
+- Both Astra bots now plan larger enclosures across the globe, anticipate rival replies and recognize protected pucks when rebuilding a shoreline.
+- A single tap places one puck. Dragging or pinching the globe leaves your move untouched.
+
 ## [2.0.0] - 2026-12-12
 - **Silos and fallout**. A present can leave a loaded silo on its tile. Capture it from a rival or fire it once. Gray fallout permanently reduces the number of playable tiles.
 - **Submarines**. Track periscopes and surround a submarine to earn a targeted torpedo. Torpedoes clear connected pucks one edge from impact and leave land intact.

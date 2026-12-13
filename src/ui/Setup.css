@@ -32,9 +32,11 @@
   width: calc(2 * var(--radius));
   height: var(--radius);
   overflow: hidden;
-  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
 }
-#demo-planet canvas { position: absolute; inset: 0; width: 100%; height: 200%; }
+#demo-planet:active { cursor: grabbing; }
+#demo-planet canvas { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 200%; }
 
 .setup-container {
   position: relative;
@@ -89,9 +91,15 @@
 .setup-container section { margin: 22px 0; }
 #color-container {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: stretch;
+  --gap: 12px;
+  --columns: 4;
+  --card: 154px;
+  --avatar: 40px;
+  --inset: 9px;
+  --field: 26px;
+  gap: var(--gap);
+  align-items: start;
+  container-type: inline-size;
 }
 .setup-container button {
   color: white;
@@ -105,7 +113,7 @@
   padding: 0;
   touch-action: manipulation;
 }
-.setup-container :is(button, select, a):focus-visible {
+.setup-container :is(button, select, a, input):focus-visible {
   outline: 3px solid #ffe16e;
   outline-offset: 3px;
 }
@@ -114,33 +122,99 @@
 }
 .setup-container button:active { transform: translateY(3px); box-shadow: inset 0 3px #0004; }
 
-.setup-container .player-tile {
-  background: linear-gradient(#0002, #0006), var(--player-color);
-  width: 150px;
-  min-height: 84px;
+.player-list {
+  --cols: min(var(--columns), var(--players));
+  min-width: 0;
   display: grid;
-  grid-template-columns: 40px 1fr;
-  align-items: center;
-  gap: 5px 9px;
-  padding: 10px;
-  text-align: left;
-  line-height: 1.4;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: var(--gap);
+  flex: 0 1 calc((var(--card) + var(--gap)) * var(--cols) - var(--gap));
 }
-.player-tile svg { width: 100%; filter: drop-shadow(2px 2px 0 #0006); }
-.player-tile .seat { font-size: 12px; }
+.player-tile { position: relative; min-width: 0; }
+.player-tile .player-edit {
+  display: grid;
+  width: 100%;
+  grid-template-columns: var(--avatar) minmax(0, 1fr);
+  grid-template-rows: var(--avatar) var(--field);
+  align-items: center;
+  gap: 6px var(--inset);
+  padding: var(--inset);
+  text-align: left;
+  background: linear-gradient(#0001, #0007), var(--player-color);
+}
+.player-edit svg { width: 100%; filter: drop-shadow(2px 2px 0 #0006); }
+.player-tile .seat { font-size: 12px; line-height: 1.25; }
 .player-tile .type { font-size: 10px; display: block; margin-top: 5px; }
-.player-tile .level {
+.player-tile :is(.level, .player-name) {
   grid-column: 1/-1;
   background: #060c31c9;
-  padding: 5px 2px;
-  font-size: 9px;
+  color: white;
+  height: var(--field);
+  padding: 0 3px;
+  font: 8px/1.35 'Press Start 2P', cursive;
   text-align: center;
   text-shadow: none;
-  border-radius: 2px;
+  border-radius: 3px;
   overflow-wrap: anywhere;
 }
-.player-count { display: flex; gap: 8px; align-self: center; }
-.player-count button { width: 44px; height: 44px; font-size: 20px; }
+.player-tile .level { display: grid; align-items: center; }
+.player-tile .player-name {
+  position: absolute;
+  inset: auto calc(var(--inset) + 2px) calc(var(--inset) + 2px);
+  width: calc(100% - 2 * var(--inset) - 4px);
+  min-width: 0;
+  border: 1px solid #ffffff66;
+  font-size: 9px;
+  caret-color: #ffda36;
+}
+.player-name::placeholder { color: #fff; opacity: .85; }
+.player-name:focus { background: #080e36; }
+.player-tile .player-remove {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  border-width: 1px;
+  width: 24px;
+  height: 24px;
+  font: bold 18px/1 sans-serif;
+  background: #101945;
+  box-shadow: 0 2px #06092d;
+}
+.player-count {
+  display: grid;
+  flex: 0 0 110px;
+  height: calc(2 * var(--inset) + var(--avatar) + var(--field) + 10px);
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+}
+.player-count button {
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+  gap: 10px;
+  font-size: 10px;
+}
+.player-count span { color: #ffde44; font-size: 16px; }
+@container (max-width: 610px) {
+  .player-tile .level { font-size: 7px; }
+}
+@container (max-width: 565px) {
+  .player-list { --columns: 3; }
+}
+@container (max-width: 417px) {
+  .player-list { --columns: 2; }
+}
+@container (max-width: 550px) {
+  .player-count { flex-basis: 82px; }
+  .player-count button { padding-left: 7px; gap: 6px; font-size: 8px; }
+  .player-count span { font-size: 13px; }
+}
+@container (max-width: 300px) {
+  .player-count { flex-basis: 65px; }
+  .player-count button { padding-left: 4px; gap: 4px; font-size: 7px; }
+  .player-count span { font-size: 11px; }
+  .player-tile .player-name { font-size: 7px; }
+}
 .action-buttons {
   display: flex;
   align-items: center;
@@ -175,9 +249,10 @@
   .setup-container :is(label, h2) { font-size: 10px; margin-bottom: 6px; }
   .setup-container select { height: 40px; font-size: 10px; padding-left: 7px; }
   .setup-container section { margin: 16px 0; }
-  #color-container, .action-buttons { gap: 8px; }
-  .setup-container .player-tile { width: 114px; min-height: 76px; padding: 7px; grid-template-columns: 30px 1fr; gap: 5px; }
-  .player-tile .type, .player-tile .level { font-size: 8px; }
+  #color-container { --gap: 8px; --avatar: 31px; --inset: 6px; --card: 130px; --field: 24px; }
+  .action-buttons { gap: 8px; }
+  .player-tile .type { font-size: 8px; }
+  .player-tile .level { font-size: 7px; }
   .player-tile .seat { font-size: 10px; }
   .action-buttons { padding-top: 14px; }
   .action-buttons button { height: 44px; font-size: 10px; padding-inline: 10px; }
@@ -189,14 +264,12 @@
   .setup-choices { grid-template-columns: 1fr 1fr; }
   .music-choice { grid-column: 1/-1; }
   .music-choice a { left: 49px; }
-  .setup-container .player-tile { width: calc((100% - 60px) / 2); }
-  .player-count { flex-direction: column; }
   .action-buttons button { font-size: clamp(8px, 2.4vw, 10px); padding-inline: 6px; }
   #start-btn { font-size: clamp(8px, 2.7vw, 11px); padding-inline: 8px; }
 }
 @media (max-width: 359px) {
   .setup-container { padding-inline: 10px; }
-  .setup-container .player-tile { grid-template-columns: 23px 1fr; padding: 5px; }
+  #color-container { --avatar: 26px; --inset: 5px; }
   .action-buttons { gap: 5px; }
   .action-buttons button { max-width: 104px; line-height: 1.5; }
 }
@@ -226,5 +299,5 @@
 @media (orientation: landscape) and (max-height: 365px) {
   #setup-screen { padding-block: 6px; }
   .setup-stage footer { margin-top: 7px; }
-  .setup-container .player-tile { min-height: 64px; padding-block: 4px; }
+  #color-container { --avatar: 28px; --inset: 4px; --field: 22px; }
 }

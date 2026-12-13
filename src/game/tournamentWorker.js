@@ -4,6 +4,7 @@
  */
 
 import './registerInstalledBots.js';
+import { GAME_VERSION, RULESET } from './GameLogger.js';
 import {
     buildRoundRobinSchedule,
     runSimulatedMatch,
@@ -75,6 +76,7 @@ self.onmessage = (event) => {
             result: {
                 aborted: false,
                 config: {
+                    version: GAME_VERSION, ruleset: RULESET,
                     entrants: [...entrants],
                     mapSize,
                     movesPerTurn,

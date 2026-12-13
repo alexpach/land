@@ -3,6 +3,7 @@
  * and one-click JSON export (works both locally and in production).
  */
 
+import { escapeHtml } from './escapeHtml.js';
 import { formatTileCoord, formatVertexCoord } from '../game/GameEngine.js';
 
 export class LogDrawer {
@@ -161,6 +162,7 @@ export class LogDrawer {
                 if (p) {
                     playerColor = p.color.getHexString();
                     playerLabel = `P${p.id + 1}`;
+                    if (p.type === 'human' && p.name) playerLabel += ' ' + p.name;
                     if (p.type === 'ai') {
                         typeInfo = ` (AI-${p.difficulty || '?'})`;
                     }
@@ -198,10 +200,10 @@ export class LogDrawer {
 
             line.innerHTML =
                 `<span style="color:#777">T${event.turn} ${time}</span> ` +
-                `<span style="color:#${playerColor};font-weight:bold">${playerLabel}${typeInfo}</span>: ` +
+                `<span style="color:#${playerColor};font-weight:bold">${escapeHtml(playerLabel + typeInfo)}</span>: ` +
                 `<span style="color:#eee">${event.action}</span> ` +
                 `<span style="color:#ffcc00">${coordStr}</span> ` +
-                `<span style="color:#9ad">${detailStr}</span>`;
+                `<span style="color:#9ad">${escapeHtml(detailStr)}</span>`;
 
             this.list.appendChild(line);
         }

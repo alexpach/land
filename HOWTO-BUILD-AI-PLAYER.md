@@ -1,6 +1,6 @@
-# How to build an AI player for The Game of Land
+# Build and test a Land 2.0.1 bot
 
-Implement one browser-compatible JavaScript module at `src/game/bots/<strategy-id>.js`. Use the strategy ID and display name assigned in your brief. The same module runs in live games, browser tournaments, and the headless simulator.
+Implement one browser-compatible JavaScript module at `src/game/bots/<strategy-id>.js`. Use the strategy ID and display name assigned in your brief. The same module runs in live games, browser tournaments and the headless simulator. For an existing ID, improve the assigned module in place. The project already has dependencies when several models are working in the same checkout. Only edit your own module. Do not stage or commit shared work.
 
 ## Learn the game and the baseline
 
@@ -8,8 +8,9 @@ Read [GAMERULES.md](GAMERULES.md), then trace a turn in [GameEngine.js](src/game
 
 - **Place or steal.** An empty vertex takes one move to occupy. Stealing a vulnerable opponent puck removes it and leaves the vertex empty. Placing your own puck there costs a second move. A puck is protected if it touches a tile owned by its owner.
 - **Enclose territory.** Edges joining adjacent friendly pucks become walls. Closed regions strictly smaller than half the globe can capture multiple tiles at once, including enemy land and pucks. The engine processes enclosed components smallest first and stops after a component secures the win. The winning threshold is `Math.floor((totalTiles - fallout.size) / playerCount) + 1`. Skip fallout in captures but retain those faces in the flood fill.
-- **Assess presents and silos.** A present can add moves (36%), deduct moves (16%), detonate a local bomb (16%) or build a silo (32%). Loaded silos transfer with land. A launch clears all corners of one tile, leaves neighboring land intact and makes the target permanently neutral. Recheck the goal immediately.
-- **Track water.** One sub per player starts hidden. Each moves one free water edge per player turn if possible, avoiding other subs, land, presents and fallout. Sightings last one turn every 3 to 5 turns. Surrounding a sub permanently removes it and awards one torpedo. A torpedo clears the target puck and occupied one-edge neighbors, including friendly pucks, without changing territory.
+- **Assess presents and silos.** Each unopened present independently awards a silo (35%), 1 to 3 extra moves (25%), one torpedo (15%), a loss of 1 or 2 moves (15%) or a local bomb (10%). Import `PRESENT_ODDS` or sample `rollMysteryBoxReward({ rng: context.rng })` from [Presents.js](src/game/Presents.js) for simulations. A stored torpedo stays with the player. Loaded silos transfer with land. A launch clears all corners of one tile, leaves neighboring land intact and makes the target permanently neutral. Recheck the goal immediately.
+- **Track water.** One sub per player starts hidden. Each moves one free water edge per player turn if possible, avoiding other subs, land, presents and fallout. Sightings last one turn every 3 to 5 turns. Surrounding a sub permanently removes it and awards one torpedo. A present torpedo adds to the same inventory without affecting submarines.
+- **Check the coast.** Import `torpedoRoutes` and `torpedoHits` from [World.js](src/game/World.js). The keys of `routes = torpedoRoutes(context, context.playerId)` are occupied corners touching claimed land and water reachable from the shore nearest your last placement. Only edge-connected blue tiles carry a shot. Recompute after each placement. Score `torpedoHits(context, routes, target)` for the target and reachable shore neighbors one edge away, including friendly losses. Territory stays intact.
 - **Handle endgames and other settings.** Use `canPass` from GameEngine to test for a closed board. Once all corners of unclaimed playable tiles are occupied, a bot may pass with `-1` even if gaps remain inside claimed territory or on fallout. Check for productive steals first. Explore what those steals can accomplish before spending a move. The standard benchmark uses two players, three moves per turn, and Small and Medium maps. Live play also supports more players, other board sizes, and different turn budgets.
 
 ## Implement the move interface
@@ -21,16 +22,16 @@ Export a synchronous `chooseMove(context)`. Return one of the following actions.
 | Integer vertex index | Place on an empty corner or remove a vulnerable enemy puck for one move. |
 | `-1` | Pass when every corner of unclaimed playable land is occupied. |
 | `{ type: 'nuke', source, target }` | Use your loaded silo at face index `source` on any valid face index `target`. |
-| `{ type: 'torpedo', target }` | Spend one earned torpedo on an occupied vertex index. |
+| `{ type: 'torpedo', target }` | Spend one earned torpedo on a reachable shoreline puck by vertex index. |
 
-Both launches are free before the final move of your turn. Use [World.js](src/game/World.js) to check resolution. The installed bots call [specialMove](src/game/SpecialStrategy.js) as an optional shared policy. A custom strategy can choose any legal action directly. Each strategy receives an isolated snapshot, never hidden submarine locations, future surfacing timers or the engine's random stream.
+Both launches are free before the final move of your turn. Use [World.js](src/game/World.js) to check resolution. The installed bots call [specialMove](src/game/SpecialStrategy.js) as an optional shared policy. A custom strategy can choose any legal action directly. Each strategy receives a public snapshot. Hidden submarines, future sighting times and the engine random stream stay private. Topology coordinates are plain xyz objects. An unopened present can have instance ID zero, so check map membership and compare its value explicitly with false. Use the public rules and context only. Never infer an opponent from seat metadata or special-case a seed, board fixture or named player.
 
 | Context field | How to use it |
 | --- | --- |
 | `connectivity` | Board topology. Treat it as read-only and key any topology cache by this object. |
 | `vertexOwners`, `faceOwners` | Maps from vertex or face index to player ID. Absence means empty or unclaimed. |
 | `mysteryBoxData` | Map of pentagon indices to their current box state, or `null` when unavailable. An explicit `false` marks an opened box. |
-| `playerId`, `scores`, `players` | The acting player, current territory scores and player metadata, including each player's `torpedoes` and `nextTurnPenalty`. |
+| `playerId`, `scores`, `players` | The acting player, current territory scores and player metadata, including each player's `lastPuckIndex`, `torpedoes` and `nextTurnPenalty`. |
 | `silos`, `fallout` | Sets of loaded and permanently neutral face indices. Check `faceOwners` for each silo's current owner. |
 | `turn`, `turnsSinceCapture` | Public turn counts, advancing after each individual player's turn. |
 | `sightings` | Public history of `{face, turn}` entries. A sighting from an earlier turn is only a clue. |
@@ -45,49 +46,26 @@ Keep the policy self-contained. Use browser-safe project code without external d
 
 ## Benchmark and review logs
 
-Install the project dependencies with `npm ci` and run `npm test -- --run`. Run repeatable Small and Medium matchups against stock Hard at three moves per turn. Each seed should be played in both seat orders. Use a different seed for final validation and record which seeds you used for tuning.
-
-The sample below registers your module in the Node process without a registry edit. It saves four individual match logs in `logs/v2.0.0/` with the strategy ID in their filenames. Change `LAND_BOT_ID` to your assigned ID. For a registered and installed bot, the equivalent CLI entry point is `npm run sim -- --round-robin --players=hard,<strategy-id> --map=Small --moves=3 --seed=42 --seed-pairs=2 --tag=bot-review`.
+On a fresh checkout run `npm ci` once. Run all commands from the project root. Replace the example ID with yours. The [single-bot runner](scripts/test_bot.mjs) loads only your entry and stock Hard. Each invocation saves four full games, with the same seed in both seats on Small and Medium, three moves per turn and a 100 ms decision target.
 
 ```sh
-LAND_BOT_ID=your-strategy-id node --input-type=module <<'JS'
-import assert from 'node:assert/strict';
-import { registerStrategyModule } from './src/game/StrategyRegistry.js';
-import { buildRoundRobinSchedule } from './src/game/TournamentEngine.js';
-import { runTestGame } from './scripts/run_ai_tournament.mjs';
-
-const id = process.env.LAND_BOT_ID;
-assert.ok(/^[a-z0-9-]+$/.test(id ?? ''), 'Set LAND_BOT_ID to your strategy ID');
-const bot = await import(new URL(`./src/game/bots/${id}.js`, import.meta.url));
-assert.ok(registerStrategyModule(id, bot), 'Export a named chooseMove function');
-
-const schedule = buildRoundRobinSchedule({
-    entrants: ['hard', id], baseSeed: 'development-42', seedPairsPerMatchup: 1
-});
-for (const mapSize of ['Small', 'Medium']) {
-    for (const match of schedule) {
-        const { metrics, savedPath } = runTestGame({
-            ...match, mapSize, label: `${id}_${mapSize}_${match.label}`
-        });
-        console.log(JSON.stringify({
-            mapSize, seed: match.seed, seats: match.strategies, scores: metrics.scores,
-            winnerSeat: metrics.winner, reason: metrics.endReason,
-            illegalMoves: metrics.illegalMovesByPlayer, timing: metrics.moveTimesByPlayer,
-            savedPath
-        }));
-    }
-}
-JS
+node scripts/test_bot.mjs astra-6-3-high shore-dev before
+node scripts/test_bot.mjs astra-6-3-high shore-dev after
+node scripts/test_bot.mjs astra-6-3-high shore-check validation
+npm test -- --run --exclude '.worktrees/**'
 ```
 
+Run the first command before editing and the second after the change. Use the validation seed only after choosing the candidate. For simultaneous changes, the coordinator runs the full suite once all modules are ready. Run `node --check src/game/bots/<id>.js` with your own filename and check the individual match results in the meantime. The runner exits unsuccessfully for any illegal decision. A fallback can hide a bot error in a game it wins.
+
+Use only the files printed by these runs or the current tournament review index. Check for `config.version` of `2.0.1` and `config.ruleset` of `coastal-torpedoes-v1`. Earlier 2.0.1 builds allowed inland targets. A current torpedo event includes its path in `details.water`. Do not mix previous runs, archived logs or live matches into this evaluation. See [tournament instructions](TOURNAMENT.md) for paired comparisons.
+
 1. **Start with the summary.** Use `config`, `players`, and `summary` to identify the map, seed, seats, scores, turn count, and termination reason. The runner scores `turn_cap` games by final territory. Track them separately so a long steal loop shows up in your results.
-2. **Find the first consequential decision.** Read the saved `events` in ascending `id` order. Look at `PLACE`, `TAKEOVER`, `CAPTURE_LAND`, rewards, `PERISCOPE`, `SUBMARINE_CAPTURED`, `SILO_CAPTURED`, `NUKE_STRIKE`, `TORPEDO_STRIKE` and `GAME_OVER` together. Use `turn`, `playerIndex`, `targetIndex`, and `details` to explain the position. Check who gained protected land, whether a steal had a follow-up, and which move opened or closed a multi-tile region.
+2. **Find the first consequential decision.** Read the saved `events` in ascending `id` order. Look at `PLACE`, `TAKEOVER`, `CAPTURE_LAND`, `MYSTERY_BOX`, `BOMB_TRIGGERED`, `PERISCOPE`, `SUBMARINE_CAPTURED`, `SILO_CAPTURED`, `NUKE_STRIKE`, `TORPEDO_STRIKE` and `GAME_OVER` together. Use `turn`, `playerIndex`, `targetIndex`, and `details` to explain the position. Check who gained protected land, whether a steal had a follow-up, and which move opened or closed a multi-tile region.
 3. **Reproduce and test the fix.** Rerun the same seed and seats, or build a focused fixture around that position. Normalize out game IDs, timestamps, and decision times when checking determinism. Test the same position twice with fresh RNG instances seeded identically, and compare the decisions and input state.
 4. **Measure the change.** Compare the old and new versions on the same paired seeds. Check wins, draws, territory, move times, illegal moves, and turn caps. Validate on fresh paired seeds before choosing a submission. Test at least one multiplayer or nonstandard move-budget setup for legality.
 
 ## Submit a bot
 
-- Commit only the assigned bot module on your working branch. Keep generated logs and temporary harnesses out of the submission. The game integration thread will register and install your module.
-- Report your model and effort, strategy ID, module path, commit SHA, and a short description of the policy.
-- Report exact commands, tested seeds and settings, wins, draws, losses, turn caps, illegal-move count, and observed mean and maximum decision time where measured. Mention any settings you did not test or limitations you observed.
-- Submit the strongest verified version you have. A loss to Hard is a valid benchmark result. Save concrete examples from the logs if they explain where your bot struggles.
+- Leave only the assigned module changed. Keep logs and temporary experiments out of the submission. A new, unregistered ID needs a corresponding entry in `BAKEOFF_ENTRANTS` in [StrategyRegistry.js](src/game/StrategyRegistry.js) before it appears in the game and CLI. The coordinator handles registration.
+- Report the strategy ID, what changed, the concrete decision that motivated it, seeds, seats, wins, draws, losses, illegal choices, caps and mean decision time. Mention any unsupported settings. Keep a simpler version if the proposed change regresses in testing.
+- Wait for the first tournament to finish before using those results to revise the policy. During revision, inspect only your supplied first-round games. Compare the same seats and seeds again, then test on separate games against fixed opponents.

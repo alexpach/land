@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import GUI from 'lil-gui';
 import { GoldbergGeometry } from './geometry/GoldbergGeometry.js';
-import { playerCard, setupStars } from './ui/Setup.js';
+import { presentMesh } from './ui/Present.js';
+import { escapeHtml } from './ui/escapeHtml.js';
+import { loadPlayerConfigs, playerCard, randomModel, savePlayerConfigs, setupStars, titleSpin } from './ui/Setup.js';
 import { createDemoWorld, DEMO_MAP } from './game/DemoWorld.js';
 import { MUSIC_TRACKS } from './audio/tracks.js';
 import { AudioController } from './audio/AudioController.js';
@@ -25,13 +27,15 @@ import {
 } from './game/GameEngine.js';
 import { createSeededRng } from './game/Random.js';
 import { createWorld, advanceFleet, claimTile, canLaunch, legalStrike, resolveStrike,
-    winningScore, worldEnd, periscopes } from './game/World.js';
+    torpedoRoutes, winningScore, worldEnd, periscopes } from './game/World.js';
 import { oceanMaterial, atmosphere } from './ui/Ocean.js';
-import { buildLandscape, animateLaunch } from './ui/Landscape.js';
+import { buildLandscape, animateLaunch, flightPath, isInteriorPuck } from './ui/Landscape.js';
+import { waterPath } from './ui/WaterRoute.js';
 import { OrteliusMapView } from './ui/OrteliusMapView.js';
 import { LogDrawer } from './ui/LogDrawer.js';
 import { AIMoveTrail3D } from './ui/AIMoveTrail3D.js';
 import { TournamentModal } from './ui/TournamentModal.js';
+import { canvasPointer, fitGlobeCamera, pickGlobePin } from './ui/GlobePicking.js';
 import rulesPage from '../rules/index.html?raw';
 
 console.log("Land Game Starting...");
@@ -65,21 +69,12 @@ function getSpeedProfile() {
 
 // scene.background = new THREE.Color(0x111111); // Removed for Starfield
 
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
 camera.position.z = 5;
-// Fit the initial orbit to the narrow dimension without changing pinch zoom.
-function fitOrbit() {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.zoom = Math.min(1.12, 1.42 * camera.aspect);
-    camera.updateProjectionMatrix();
-}
-fitOrbit();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.setSize(window.innerWidth, window.innerHeight, false);
 document.body.appendChild(renderer.domElement);
 
 // Controls
@@ -93,6 +88,17 @@ controls.staticMoving = false; // Dynamic damping
 controls.dynamicDampingFactor = 0.1;
 controls.minDistance = 2.5;
 controls.maxDistance = 10;
+
+function resizeGlobe() {
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    fitGlobeCamera(camera, rect);
+    renderer.setDrawingBufferSize(rect.width, rect.height, Math.min(2, window.devicePixelRatio || 1));
+    controls.handleResize();
+}
+resizeGlobe();
+new ResizeObserver(resizeGlobe).observe(renderer.domElement);
+window.addEventListener('resize', resizeGlobe);
 
 // Lighting
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); // Soft white light
@@ -129,7 +135,10 @@ function redrawLandscape() {
     landscape = buildLandscape(world);
     gameGroup.add(landscape.root);
     sky.visible = true;
-    for (const v of vertexOwners.keys()) setPuckScale(v, 1);
+    for (const v of vertexOwners.keys()) {
+        setPuckScale(v, 1);
+        if (isInteriorPuck(world, v)) aiMoveTrail.removeMove(v);
+    }
     const { vertices, edgeList, edgeToFaces } = world.connectivity;
     const grid = window.gridMesh.geometry;
     let index = 0;
@@ -179,10 +188,7 @@ function createGeometry(demo = false) {
     if (mysteryBoxMesh) {
         gameGroup.remove(mysteryBoxMesh);
         mysteryBoxMesh.geometry.dispose();
-        for (const material of new Set(mysteryBoxMesh.material)) {
-            material.map?.dispose();
-            material.dispose();
-        }
+        mysteryBoxMesh.material.dispose();
         mysteryBoxMesh.dispose();
         mysteryBoxMesh = null;
     }
@@ -342,10 +348,6 @@ let mysteryBoxMesh;
 const mysteryBoxData = new Map(); // faceIndex -> boolean (isCollected)
 
 function createMysteryBoxes() {
-    if (mysteryBoxMesh) {
-        scene.remove(mysteryBoxMesh);
-        mysteryBoxMesh.dispose();
-    }
     mysteryBoxData.clear();
 
     const connectivity = goldbergMesh.geometry.userData.connectivity;
@@ -371,95 +373,7 @@ function createMysteryBoxes() {
     }
     const avgEdgeLength = totalEdgeLength / edges.length;
 
-    // Box Size: 35% of "tile size" (approx diameter ~ 2 * edge length)
-    // Let's try boxSize = avgEdgeLength * 0.8 (roughly 35% of the full tile width)
-    // Box Size: 40% smaller than before (was 0.8, now ~0.48)
-    const boxSize = avgEdgeLength * 0.48;
-
-    const geometry = new THREE.BoxGeometry(boxSize, boxSize, boxSize);
-
-    // Side texture: wrapped present box with golden vertical ribbon & lid band
-    const sideCanvas = document.createElement('canvas');
-    sideCanvas.width = 256;
-    sideCanvas.height = 256;
-    const sCtx = sideCanvas.getContext('2d');
-    sCtx.fillStyle = '#c81d25';
-    sCtx.fillRect(0, 0, 256, 256);
-    sCtx.fillStyle = '#8e1118';
-    sCtx.fillRect(0, 56, 256, 12);
-    sCtx.fillStyle = '#ffd700';
-    sCtx.fillRect(104, 0, 48, 256);
-    sCtx.strokeStyle = '#b8860b';
-    sCtx.lineWidth = 4;
-    sCtx.strokeRect(104, 0, 48, 256);
-    sCtx.strokeStyle = 'rgba(255,255,255,0.28)';
-    sCtx.lineWidth = 6;
-    sCtx.strokeRect(3, 3, 250, 250);
-    const sideTex = new THREE.CanvasTexture(sideCanvas);
-    sideTex.colorSpace = THREE.SRGBColorSpace;
-
-    // Top texture: present box lid with cross ribbon, bow loops & high-contrast '?'
-    const topCanvas = document.createElement('canvas');
-    topCanvas.width = 256;
-    topCanvas.height = 256;
-    const tCtx = topCanvas.getContext('2d');
-    tCtx.fillStyle = '#d6222a';
-    tCtx.fillRect(0, 0, 256, 256);
-    tCtx.fillStyle = '#ffd700';
-    tCtx.fillRect(104, 0, 48, 256);
-    tCtx.fillRect(0, 104, 256, 48);
-    // Ribbon bow petals framing the center medallion
-    tCtx.fillStyle = '#ffe55c';
-    tCtx.strokeStyle = '#9e6b00';
-    tCtx.lineWidth = 4;
-    for (const [bx, by, rot] of [[72, 72, -0.78], [184, 72, 0.78], [72, 184, 0.78], [184, 184, -0.78]]) {
-        tCtx.save();
-        tCtx.translate(bx, by);
-        tCtx.rotate(rot);
-        tCtx.beginPath();
-        tCtx.ellipse(0, 0, 26, 14, 0, 0, Math.PI * 2);
-        tCtx.fill();
-        tCtx.stroke();
-        tCtx.restore();
-    }
-    // Large dark center medallion so '?' pops unmistakably
-    tCtx.beginPath();
-    tCtx.arc(128, 128, 82, 0, Math.PI * 2);
-    tCtx.fillStyle = '#1b1024';
-    tCtx.fill();
-    tCtx.lineWidth = 8;
-    tCtx.strokeStyle = '#ffd700';
-    tCtx.stroke();
-    tCtx.font = 'bold 114px "Press Start 2P", monospace';
-    tCtx.textAlign = 'center';
-    tCtx.textBaseline = 'middle';
-    tCtx.fillStyle = '#ffffff';
-    tCtx.fillText('?', 131, 136);
-    tCtx.strokeStyle = 'rgba(255,255,255,0.35)';
-    tCtx.lineWidth = 6;
-    tCtx.strokeRect(3, 3, 250, 250);
-    const topTex = new THREE.CanvasTexture(topCanvas);
-    topTex.colorSpace = THREE.SRGBColorSpace;
-
-    const matSide = new THREE.MeshStandardMaterial({
-        map: sideTex,
-        roughness: 0.4,
-        metalness: 0.15,
-        emissive: 0x330808,
-        emissiveIntensity: 0.25
-    });
-
-    const matTop = new THREE.MeshStandardMaterial({
-        map: topTex,
-        roughness: 0.35,
-        metalness: 0.15,
-        emissive: 0x331010,
-        emissiveIntensity: 0.3
-    });
-
-    const materials = [matSide, matSide, matTop, matSide, matSide, matSide];
-
-    mysteryBoxMesh = new THREE.InstancedMesh(geometry, materials, pentagonIndices.length);
+    mysteryBoxMesh = presentMesh(avgEdgeLength * .53, pentagonIndices.length);
 
     const dummy = new THREE.Object3D();
 
@@ -474,10 +388,7 @@ function createMysteryBoxes() {
         const normal = centroid.clone().normalize();
         const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
 
-        // Sit proudly above the pentagon surface like a wrapped present box
-        const offset = -boxSize * 0.12;
-
-        dummy.position.copy(centroid.add(normal.multiplyScalar(offset)));
+        dummy.position.copy(centroid);
         dummy.quaternion.copy(quaternion);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -495,18 +406,21 @@ let press = null;
 const canvas = renderer.domElement;
 canvas.addEventListener('pointerdown', e => {
     press = e.isPrimary && e.button === 0 && canInteract()
-        ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY, tolerance: e.pointerType === 'touch' ? 12 : 7 } : null;
 });
 canvas.addEventListener('pointercancel', () => { press = null; });
+canvas.addEventListener('lostpointercapture', e => {
+    if (e.pointerId === press?.id) press = null;
+});
 canvas.addEventListener('pointermove', e => {
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7) press = null;
+    if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > press.tolerance) press = null;
     if (e.pointerType === 'mouse') onMouseMove(e);
 });
 canvas.addEventListener('pointerup', e => {
     if (!press || e.pointerId !== press.id) return;
-    const distance = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    const isTap = Math.hypot(e.clientX - press.x, e.clientY - press.y) <= press.tolerance;
     press = null;
-    if (distance <= 7 && canInteract()) onMouseClick(e);
+    if (isTap && canInteract()) onGlobeTap(e);
 });
 
 function getFaceCentroid(connectivity, faceIdx) {
@@ -551,8 +465,11 @@ function selectVertex(v) {
     else if (!gameState.armed) toggleVertexSelection(v);
 }
 
-function onMouseClick(event) {
-    onMouseMove(event);
+function onGlobeTap(event) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const { clientX, clientY } = event;
+    canvasPointer(clientX, clientY, rect, mouse);
+    raycaster.setFromCamera(mouse, camera);
     // A raised hatch can project past its own tile near the horizon.
     if (!gameState.armed && landscape.doors.size) {
         const surface = raycaster.intersectObject(goldbergMesh)[0]?.distance ?? Infinity;
@@ -562,16 +479,28 @@ function onMouseClick(event) {
             if (hit && hit.distance < surface) return selectTile(f);
         }
     }
-    if (gameState.armed?.type === 'nuke') selectTile(getClickedFaceIndex3D());
-    else if (hoveredVertex !== null) selectVertex(hoveredVertex);
+    if (gameState.armed?.type === 'nuke') {
+        selectTile(getClickedFaceIndex3D());
+        return;
+    }
+    let vertex;
+    if (event.pointerType === 'touch') {
+        vertex = pickGlobePin({
+            clientX, clientY, rect, camera, globe: goldbergMesh, terrain: landscape.terrain,
+            pinRadius: currentNodeRadius,
+            canTarget: index => gameState.armed ? gameState.armed.routes.has(index) : !isInteriorPuck(world, index)
+        });
+    } else {
+        updateHover();
+        vertex = hoveredVertex;
+    }
+    if (vertex !== null) selectVertex(vertex);
     else if (!gameState.armed) selectTile(getClickedFaceIndex3D());
 }
 
 function onMouseMove(event) {
     if (orteliusMap && orteliusMap.visible) return;
-    // Update mouse for raycaster (normalized coordinates)
-    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+    canvasPointer(event.clientX, event.clientY, renderer.domElement.getBoundingClientRect(), mouse);
 
     updateHover();
     renderer.domElement.style.cursor = gameState?.armed ? 'crosshair' : 'default';
@@ -604,6 +533,9 @@ function toggleVertexSelection(index, isFromAI = false) {
             // Undo move
             vertexOwners.delete(index);
             gameState.pucksPlacedInTurn.delete(index);
+            if (currentPlayer.lastPuckIndex === index) {
+                currentPlayer.lastPuckIndex = [...gameState.pucksPlacedInTurn].at(-1) ?? gameState.previousPuck;
+            }
             if (aiMoveTrail) aiMoveTrail.removeMove(index);
 
             // Log Undo
@@ -669,9 +601,10 @@ function toggleVertexSelection(index, isFromAI = false) {
 
     // Place puck
     vertexOwners.set(index, currentPlayer.id);
+    if (!gameState.pucksPlacedInTurn.size) gameState.previousPuck = currentPlayer.lastPuckIndex;
     gameState.pucksPlacedInTurn.add(index); // Track for undo
     gameState.consecutiveNoMoveTurns = 0;
-    currentPlayer.lastPuckIndex = index; // Track for camera
+    currentPlayer.lastPuckIndex = index;
 
     // Set color to Player Color
     setPointColor(index, currentPlayer.color.r, currentPlayer.color.g, currentPlayer.color.b);
@@ -683,7 +616,7 @@ function toggleVertexSelection(index, isFromAI = false) {
     gameState.movesInTurn++;
 
     // Subtle radial glow marking this player's latest turn moves (both human and AI)
-    if (aiMoveTrail && connectivity.vertices[index]) {
+    if (aiMoveTrail && connectivity.vertices[index] && !isInteriorPuck(world, index)) {
         aiMoveTrail.addMove(
             index,
             connectivity.vertices[index],
@@ -1051,7 +984,7 @@ function gameOver(winnerId, tiePlayers = []) {
             content = `
                 <div style="pointer-events: auto; text-align: center; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 10px; border: 2px solid white; margin-bottom: 20px;">
                     <h1 style="color: #${winner.color.getHexString()}; text-shadow: 4px 4px 0px black; font-size: 32px; margin: 0;">
-                        ${winner.name} WINS!
+                        ${escapeHtml(winner.name)} WINS!
                     </h1>
                     <div style="margin-top: 10px; font-size: 16px;">
                         Score: ${gameState.scores[winnerId]}
@@ -1079,7 +1012,7 @@ function gameOver(winnerId, tiePlayers = []) {
                     IT'S A TIE!
                 </h1>
                 <div style="margin-top: 10px; font-size: 16px; color: #cccccc;">
-                    ${names}
+                    ${escapeHtml(names)}
                 </div>
                 <div style="margin-top: 5px; font-size: 16px;">
                     Score: ${gameState.scores[tiePlayers[0]]}
@@ -1178,7 +1111,11 @@ function showDamage(damage, target, type) {
 }
 
 function arm(action) {
+    const refreshPucks = action?.routes || gameState.armed?.routes;
     gameState.armed = action;
+    if (refreshPucks) {
+        for (const v of vertexOwners.keys()) setPuckScale(v, action?.routes ? (action.routes.has(v) ? 1.3 : .55) : 1);
+    }
     updateHover();
     updateTargetBanner();
     updateTurnUI();
@@ -1217,7 +1154,7 @@ function updateTargetBanner() {
 
     banner.innerText = gameState.armed.type === 'nuke'
         ? 'SILO ' + formatTileCoord(world.connectivity, gameState.armed.source) + ' • Select a tile'
-        : 'TORPEDO • Select a puck';
+        : 'TORPEDO • Select a reachable shore puck';
     banner.style.display = 'block';
 }
 
@@ -1237,18 +1174,17 @@ async function executeStrike(move, fromAI = false) {
     const { connectivity } = world;
     const { source, target, type } = move;
     const nuke = type === 'nuke';
-    const destination = nuke ? getFaceCentroid(connectivity, target) : connectivity.vertices[target];
-    const origin = nuke ? getFaceCentroid(connectivity, source)
-        : connectivity.vertices[actor.lastPuckIndex] ?? connectivity.vertices[0];
     const duration = timing.torpedoTravelDelay * (nuke ? 1.65 : 1);
     showTurnBanner(nuke ? 'SILO OPENING' : 'TORPEDO!', actor.color);
     if (nuke) {
+        const origin = getFaceCentroid(connectivity, source);
+        const destination = getFaceCentroid(connectivity, target);
         onInteractionStart();
         match.launchSource = source;
         const side = new THREE.Vector3().crossVectors(origin, destination);
         if (side.lengthSq() < .000001) side.crossVectors(origin, new THREE.Vector3(1, 0, 0));
         side.normalize();
-        if (duration) orteliusMap.addFlight(origin, destination, duration, true);
+        if (duration) orteliusMap.addFlight(flightPath(origin, destination), duration, true);
         await animateLaunch(gameGroup, landscape.doors.get(source), origin, destination,
             goldbergMesh.geometry.parameters.radius, currentNodeRadius * 10, duration, (position, progress) => {
                 const tilt = .36 + .85 * Math.sin(Math.PI * progress);
@@ -1263,8 +1199,11 @@ async function executeStrike(move, fromAI = false) {
             });
     } else {
         rotateToVertex(target);
-        if (duration) orteliusMap.addFlight(origin, destination, duration);
-        await new Promise(done => createTorpedoTravel(origin, destination, duration, done));
+        if (duration) {
+            const path = waterPath(connectivity, torpedoRoutes(world, id).get(target), target);
+            orteliusMap.addFlight(path, duration);
+            await new Promise(done => createTorpedoTravel(path, duration, done));
+        }
     }
     await waitUntilPlaying();
     if (match !== gameState || match.isGameOver) return;
@@ -1286,38 +1225,7 @@ async function executeStrike(move, fromAI = false) {
     updateTurnUI();
 }
 
-function createTorpedoTravel(originPos, targetPos, durationMs, onImpact) {
-    if (!originPos || !targetPos || durationMs <= 0) {
-        onImpact();
-        return;
-    }
-
-    const r = originPos.length() || 2.0;
-    const a = originPos.clone().normalize();
-    const b = targetPos.clone().normalize();
-    const dot = Math.max(-1, Math.min(1, a.dot(b)));
-    const omega = Math.acos(dot);
-    const sinO = Math.sin(omega);
-
-    // Fallback axis for antipodal points
-    let perp = null;
-    if (sinO < 1e-4 && dot < 0) {
-        const up = Math.abs(a.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
-        perp = new THREE.Vector3().crossVectors(a, up).normalize();
-    }
-
-    const sampleDir = (u) => {
-        if (sinO < 1e-4) {
-            if (perp) {
-                return a.clone().multiplyScalar(Math.cos(u * Math.PI)).add(perp.clone().multiplyScalar(Math.sin(u * Math.PI))).normalize();
-            }
-            return a.clone().lerp(b, u).normalize();
-        }
-        const wa = Math.sin((1 - u) * omega) / sinO;
-        const wb = Math.sin(u * omega) / sinO;
-        return a.clone().multiplyScalar(wa).add(b.clone().multiplyScalar(wb)).normalize();
-    };
-
+function createTorpedoTravel(path, durationMs, onImpact) {
     // Glowing cyan torpedo projectile group
     const torpedoGroup = new THREE.Group();
     const bodyGeo = new THREE.CylinderGeometry(0.035, 0.042, 0.22, 10);
@@ -1372,24 +1280,16 @@ function createTorpedoTravel(originPos, targetPos, durationMs, onImpact) {
     function animateTravel() {
         const elapsed = Date.now() - startTime;
         const progress = Math.min(1, elapsed / durationMs);
-        // Smooth ease-in-out glide
-        const eased = progress < 0.5
-            ? 2 * progress * progress
-            : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-
-        const dir = sampleDir(eased);
-        const nextDir = sampleDir(Math.min(1, eased + 0.02));
-        const pos = dir.clone().multiplyScalar(r + 0.09);
-        const nextPos = nextDir.clone().multiplyScalar(r + 0.09);
-
-        torpedoGroup.position.copy(pos);
+        const pos = path(progress);
+        const nextPos = path(Math.min(1, progress + .005));
+        torpedoGroup.position.copy(pos).setLength(pos.length() + .045);
         if (nextPos.distanceToSquared(pos) > 1e-8) {
-            torpedoGroup.lookAt(nextPos);
+            torpedoGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nextPos.sub(pos).normalize());
         }
 
         if (elapsed - lastWake >= 85) {
             lastWake = elapsed;
-            spawnWakeBubble(dir.clone().multiplyScalar(r));
+            spawnWakeBubble(pos);
         }
 
         if (progress < 1) {
@@ -1517,10 +1417,10 @@ function openMysteryBox(playerId, faceIdx, { instanceId, reward, damage }) {
             appliedNow: pen.appliedNow,
             carryover: pen.carryover
         });
-    } else if (reward.type === 'NUKE') {
+    } else if (reward.type === 'NUKE' || reward.type === 'TORPEDO') {
         showFloatingText(reward.message, reward.color, centroid);
-        showTurnBanner('SILO READY!', currentPlayer.color);
-        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: 'NUKE', message: reward.message });
+        showTurnBanner(reward.message, currentPlayer.color);
+        gameLogger.log(currentPlayer, 'MYSTERY_BOX', faceIdx, { result: reward.type, message: reward.message });
     }
 
     updateTurnUI();
@@ -1698,6 +1598,7 @@ function showFloatingText(text, color, position) {
 }
 
 function setPuckScale(index, scale) {
+    if (scale && isInteriorPuck(world, index)) scale = 0;
     const connectivity = goldbergMesh.geometry.userData.connectivity;
     if (!connectivity) return;
     const v = landscape?.terrain.supports[index] ?? connectivity.vertices[index];
@@ -1749,6 +1650,7 @@ function updateHover() {
 
         // Simple iteration is fast enough for < 1000 points
         for (let i = 0; i < vertices.length; i++) {
+            if (gameState.armed ? !gameState.armed.routes.has(i) : isInteriorPuck(world, i)) continue;
             const d = point.distanceToSquared(landscape.terrain.corners[i] ?? vertices[i]);
             if (d < minDist) {
                 minDist = d;
@@ -1833,6 +1735,9 @@ function updateTurnUI() {
         ui = document.createElement('div');
         ui.id = 'game-ui';
         document.body.appendChild(ui);
+        new ResizeObserver(() => {
+            document.documentElement.style.setProperty('--hud-height', ui.offsetHeight + 'px');
+        }).observe(ui);
     }
 
     if (!gameState || !gameState.players) return;
@@ -1848,9 +1753,12 @@ function updateTurnUI() {
     gameState.players.forEach((p, idx) => {
         if (p) {
             const count = [...world.silos].filter(f => faceOwners.get(f) === idx).length;
-            const silos = count ? ' • SILO ×' + count : '';
-            const torps = p.torpedoes ? ' • TORP ×' + p.torpedoes : '';
-            scoresHtml += `<div style="color:#${p.color.getHexString()}">${p.name}: ${gameState.scores[idx]}<small>${silos}${torps}</small></div>`;
+            const inventory = [count && 'SILO ×' + count, p.torpedoes && 'TORP ×' + p.torpedoes]
+                .filter(Boolean).join(' • ');
+            scoresHtml += `<div style="color:#${p.color.getHexString()}">
+                ${escapeHtml(p.name)}<span class="score">: ${gameState.scores[idx]}</span>
+                ${inventory ? '<small>' + inventory + '</small>' : ''}
+            </div>`;
         }
     });
 
@@ -1868,29 +1776,30 @@ function updateTurnUI() {
     const hint = suggest >= 0 ? (vertexOwners.has(suggest) ? 'Steal the marked puck or pass' : 'Fill the marked corner or pass')
         : canInteract() && !gameState.armed && [...world.silos].some(f => faceOwners.get(f) === currentPlayer.id)
         ? 'Click a silo to launch' : '';
-    const extraStatusHtml = `<div style="font-size:min(1em, 11px);color:#ffdb88">${gameState.noMovesNotice || hint}</div>`;
+    const extraStatusHtml = `<div style="font-size:min(1em, 11px);color:#ffdb88">${escapeHtml(gameState.noMovesNotice || hint)}</div>`;
 
     ui.innerHTML = `
-        <div>Turn: <span style="color:#${currentPlayer.color.getHexString()}">${currentPlayer.name}</span></div>
-        <div>Moves left: ${movesLeft}</div>
-        <div style="margin-top: 10px; color: #ffcc00;">Tiles left: ${tilesLeft}</div>
-        ${extraStatusHtml}
-        <div style="margin-top: 6px">Goal: ${winningScore(world)} tiles</div>
-        ${scoresHtml}
+        <div class="turn-info">
+            <div>Turn: <span style="color:#${currentPlayer.color.getHexString()}">${escapeHtml(currentPlayer.name)}</span></div>
+            <div>Moves left: ${movesLeft}</div>
+            <div style="margin-top: 10px; color: #ffcc00;">Tiles left: ${tilesLeft}</div>
+            ${extraStatusHtml}
+            <div style="margin-top: 6px">Goal: ${winningScore(world)} tiles</div>
+        </div>
+        <div class="player-scores">${scoresHtml}</div>
     `;
 
     updateGaps();
     const strike = document.getElementById('strike-btn');
     if (strike) {
-        strike.style.display = canInteract() && (gameState.armed || (currentPlayer.torpedoes && vertexOwners.size))
+        strike.style.display = canInteract() && (gameState.armed || torpedoRoutes(world, currentPlayer.id).size)
             ? 'inline-block' : 'none';
         strike.innerText = gameState.armed ? 'CANCEL' : 'TORPEDO (' + currentPlayer.torpedoes + ')';
     }
 
     const passBtn = document.getElementById('pass-turn-btn');
     if (passBtn) {
-        passBtn.disabled = !closed || !canInteract() || !!gameState.armed;
-        passBtn.title = closed ? 'Pass the rest of your turn' : 'Pass when all unclaimed playable corners are filled';
+        passBtn.hidden = !closed || !canInteract() || !!gameState.armed;
     }
 
     if (orteliusMap && orteliusMap.visible) {
@@ -1899,19 +1808,17 @@ function updateTurnUI() {
 }
 
 function createControlsUI(musicUrl) {
-    let controls = document.getElementById('controls-ui');
-    if (!controls) {
-        controls = document.createElement('div');
-        controls.id = 'controls-ui';
-        document.body.appendChild(controls);
-    }
-    controls.innerHTML = '';
-    if (!controls.dataset.measured) {
-        controls.dataset.measured = 'true';
+    let bar = document.getElementById('controls-ui');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'controls-ui';
+        document.body.appendChild(bar);
         new ResizeObserver(() => {
-            document.documentElement.style.setProperty('--control-height', controls.offsetHeight + 'px');
-        }).observe(controls);
+            document.documentElement.style.setProperty('--control-height', bar.offsetHeight + 'px');
+        }).observe(bar);
     }
+    const controls = document.createElement('div');
+    controls.className = 'main-controls';
 
     // Globe / Ortelius 2D Map toggle button
     const mapBtn = document.createElement('button');
@@ -1944,17 +1851,16 @@ function createControlsUI(musicUrl) {
     strike.style.color = '#8ceeff';
     strike.addEventListener('click', () => {
         if (!canInteract()) return;
-        if (gameState.armed) arm(null);
-        else if (gameState.players[gameState.currentPlayerIndex].torpedoes > 0) arm({ type: 'torpedo' });
+        if (gameState.armed) return arm(null);
+        const routes = torpedoRoutes(world, gameState.currentPlayerIndex);
+        if (routes.size) arm({ type: 'torpedo', routes });
     });
-    controls.appendChild(strike);
 
-    // Keep the control in place while its availability changes.
     const passBtn = document.createElement('button');
     passBtn.id = 'pass-turn-btn';
     passBtn.innerText = 'PASS';
-    passBtn.title = 'Skip turn when no moves remain';
-    passBtn.disabled = true;
+    passBtn.title = 'Pass the rest of your turn';
+    passBtn.hidden = true;
     passBtn.style.color = '#ffaa44';
     passBtn.addEventListener('click', () => {
         if (!gameState || gameState.isGameOver) return;
@@ -1979,6 +1885,19 @@ function createControlsUI(musicUrl) {
 
         controls.appendChild(muteBtn);
     }
+
+    const menuBtn = document.createElement('button');
+    menuBtn.id = 'menu-btn';
+    menuBtn.title = 'Game Menu';
+    menuBtn.setAttribute('aria-label', menuBtn.title);
+    menuBtn.setAttribute('aria-haspopup', 'dialog');
+    menuBtn.textContent = '☰';
+    menuBtn.onclick = () => {
+        pauseMenu.showModal();
+        showMenuOptions();
+    };
+    controls.appendChild(menuBtn);
+    bar.replaceChildren(strike, controls);
 }
 
 // Setup Screen Logic
@@ -1988,10 +1907,10 @@ const startBtn = document.getElementById('start-btn');
 const musicSelect = document.getElementById('music-select');
 for (const { title, file } of MUSIC_TRACKS) musicSelect.add(new Option(title, 'music/' + file));
 
-const defaultColors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'];
-let numPlayers = 2;
-
-const playerConfigs = []; // Store player configs globally
+const playerConfigs = loadPlayerConfigs() ?? [
+    { color: '#ff0000', type: 'human', difficulty: null },
+    { color: '#00ff00', type: 'ai', difficulty: DEFAULT_AI_STRATEGY }
+];
 const colorPalette = [
     '#FF3333', '#33FF33', '#3333FF', '#FFFF33',
     '#33FFFF', '#FF33FF', '#FF8800', '#8833FF',
@@ -1999,58 +1918,45 @@ const colorPalette = [
     '#AA6644', '#AAFFDD', '#FFBB88', '#FFFFFF'
 ];
 
-// Initialize default configs
-function initPlayerConfigs() {
-    playerConfigs.length = 0;
-    for (let i = 0; i < numPlayers; i++) {
-        if (i === 1) {
-            playerConfigs.push({
-                color: defaultColors[i] || colorPalette[i % colorPalette.length],
-                type: 'ai',
-                difficulty: DEFAULT_AI_STRATEGY
-            });
-        } else {
-            playerConfigs.push({
-                color: defaultColors[i] || colorPalette[i % colorPalette.length],
-                type: 'human',
-                difficulty: null
-            });
-        }
-    }
-}
+// Save setup edits only. Autoplay and tournament seats are temporary.
+const rememberPlayers = () => savePlayerConfigs(playerConfigs);
+colorContainer.addEventListener('input', rememberPlayers);
 
 function updateColorPickers() {
-    colorContainer.innerHTML = '';
-
-    // Ensure configs match numPlayers
-    if (playerConfigs.length < numPlayers) {
-        for (let i = playerConfigs.length; i < numPlayers; i++) {
-            playerConfigs.push({
-                color: colorPalette[i % colorPalette.length],
-                type: 'human',
-                difficulty: null
-            });
-        }
-    } else if (playerConfigs.length > numPlayers) {
-        playerConfigs.length = numPlayers;
+    const list = document.createElement('div');
+    list.className = 'player-list';
+    list.style.setProperty('--players', playerConfigs.length);
+    const remove = index => {
+        playerConfigs.splice(index, 1);
+        rememberPlayers();
+        updateColorPickers();
+    };
+    let botIndex = 0;
+    for (const [index, config] of playerConfigs.entries()) {
+        list.appendChild(playerCard(config, index, openPlayerSettings,
+            playerConfigs.length > 2 ? remove : null, botIndex));
+        if (config.type === 'ai') botIndex++;
     }
-
-    playerConfigs.forEach((config, i) => colorContainer.appendChild(playerCard(config, i, openPlayerSettings)));
-
-    const count = document.createElement('div');
-    count.className = 'player-count';
-    for (const delta of [1, -1]) {
-        if (numPlayers + delta < 2 || numPlayers + delta > 8) continue;
+    colorContainer.replaceChildren(list);
+    if (playerConfigs.length === 8) return;
+    const add = document.createElement('div');
+    add.className = 'player-count';
+    for (const label of ['Human', 'AI']) {
         const button = document.createElement('button');
-        button.textContent = delta > 0 ? '+' : '-';
-        button.setAttribute('aria-label', delta > 0 ? 'Add player' : 'Remove last player');
+        button.innerHTML = '<span aria-hidden="true">+</span>' + label;
+        button.setAttribute('aria-label', 'Add ' + label);
+        button.title = label === 'AI' ? 'Add AI with a random model' : 'Add human player';
         button.onclick = () => {
-            numPlayers += delta;
+            const type = label.toLowerCase();
+            const colors = colorPalette.slice(2).concat(colorPalette.slice(0, 2));
+            const color = colors.find(c => !playerConfigs.some(p => p.color === c));
+            playerConfigs.push({ type, color, difficulty: type === 'ai' ? randomModel(playerConfigs) : null });
+            rememberPlayers();
             updateColorPickers();
         };
-        count.appendChild(button);
+        add.appendChild(button);
     }
-    colorContainer.appendChild(count);
+    colorContainer.appendChild(add);
 }
 
 function openPlayerSettings(playerIndex) {
@@ -2104,6 +2010,7 @@ function openPlayerSettings(playerIndex) {
 
         swatch.onclick = () => {
             config.color = color;
+            rememberPlayers();
             // Update UI immediately
             Array.from(colorGrid.children).forEach(c => c.style.border = '1px solid #555');
             swatch.style.border = '2px solid white';
@@ -2133,7 +2040,10 @@ function openPlayerSettings(playerIndex) {
         level.add(new Option(builtinLabels[strategy.id] ?? strategy.name, strategy.id));
     }
     level.value = config.difficulty ?? DEFAULT_AI_STRATEGY;
-    level.onchange = () => { config.difficulty = level.value; };
+    level.onchange = () => {
+        config.difficulty = level.value;
+        rememberPlayers();
+    };
     content.append(levelLabel, level);
 
     function selectType(type) {
@@ -2155,7 +2065,10 @@ function openPlayerSettings(playerIndex) {
         button.value = type;
         button.textContent = type.toUpperCase();
         button.style.cssText = 'font:12px "Press Start 2P",cursive; padding:12px; cursor:pointer; border:2px solid white';
-        button.onclick = () => selectType(type);
+        button.onclick = () => {
+            selectType(type);
+            rememberPlayers();
+        };
         typeGrid.appendChild(button);
     }
     selectType(config.type);
@@ -2180,7 +2093,6 @@ function openPlayerSettings(playerIndex) {
     document.body.appendChild(modal);
 }
 
-initPlayerConfigs(); // Init default configs
 updateColorPickers(); // Init UI
 
 const tournamentModal = new TournamentModal();
@@ -2222,10 +2134,6 @@ function showMenuOptions(confirmExit = false) {
     (confirmExit ? keepGameBtn : resumeBtn).focus();
 }
 
-document.getElementById('menu-btn').addEventListener('click', () => {
-    pauseMenu.showModal();
-    showMenuOptions();
-});
 resumeBtn.addEventListener('click', () => pauseMenu.close());
 keepGameBtn.addEventListener('click', () => showMenuOptions());
 pauseMenu.addEventListener('cancel', event => {
@@ -2267,6 +2175,7 @@ async function afterPlayDelay(callback, ms) {
 startBtn.addEventListener('click', startGame);
 
 function resolvePlayerName(config, index, allConfigs) {
+    if (config.type === 'human' && config.name?.trim()) return config.name.trim();
     if (config.type === 'ai') {
         const strat = getStrategy(config.difficulty);
         if (strat && strat.kind === 'model') {
@@ -2278,11 +2187,12 @@ function resolvePlayerName(config, index, allConfigs) {
 }
 
 function startGame() {
+    rememberPlayers();
     const mapSize = document.getElementById('map-size').value;
     const movesPerTurn = parseInt(document.getElementById('moves-per-turn').value);
     const musicUrl = musicSelect.value;
 
-    const playerCount = numPlayers; // Use numPlayers directly
+    const playerCount = playerConfigs.length;
     const activeConfigs = playerConfigs.slice(0, playerCount);
     const players = [];
 
@@ -2304,7 +2214,6 @@ function startGame() {
 
     // Hide Screen
     setupScreen.style.display = 'none';
-    document.getElementById('menu-btn').style.display = 'flex'; // Show Menu Button
 
     // Start Game
     launchMatch({ mapSize, movesPerTurn, musicUrl, players });
@@ -2332,7 +2241,6 @@ function launchMatch({ mapSize = 'Medium', movesPerTurn = 3, musicUrl = '', play
     params.playerCount = resolvedPlayers.length;
 
     setupScreen.style.display = 'none';
-    document.getElementById('menu-btn').style.display = 'flex';
 
     initGame(resolvedPlayers, movesPerTurn, musicUrl);
 
@@ -2539,14 +2447,6 @@ window.__landGame = {
     }, 50);
 })();
 
-// Resize Handler
-window.addEventListener('resize', () => {
-    fitOrbit();
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    controls.handleResize();
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-});
-
 // Auto-Rotation State
 let isAutoRotating = true;
 let interactionTimeout;
@@ -2696,12 +2596,12 @@ const orteliusMap = new OrteliusMapView({
         mysteryBoxData,
         players: gameState ? gameState.players : [],
         aiMoveTrail: aiMoveTrail.getEntries(),
-        world, regions: landscape?.regions,
+        world, regions: landscape?.regions, scopes: landscape?.scopes,
         playerId: gameState?.currentPlayerIndex,
         launchSource: gameState?.launchSource,
         suggestedVertex: gameState?.suggestedVertex,
         isNukeTargeting: gameState?.armed?.type === 'nuke',
-        isTorpedoTargeting: gameState?.armed?.type === 'torpedo',
+        torpedoTargets: gameState?.armed?.routes,
         canInteract: canInteract()
     })
 });
@@ -2715,6 +2615,7 @@ const startAngle = THREE.MathUtils.degToRad(Number(query.get('angle') ?? 14) || 
 const titleCamera = new THREE.PerspectiveCamera(32, 1, .1, 1000);
 titleCamera.position.z = 8.25;
 const demoStart = performance.now();
+const spinTitle = titleSpin(document.getElementById('demo-planet'), canvas, startAngle, still);
 if (query.get('autoplay') !== '1') {
     if (standalone) {
         setupScreen.style.display = 'none';
@@ -2740,9 +2641,14 @@ function animate() {
 
     if (!gameState && landscape) {
         const time = still ? 0 : (performance.now() - demoStart) / 1000;
-        gameGroup.rotation.set(-.23, startAngle + time * .058, -.06, 'XYZ');
-        if (standalone) controls.update();
-        landscape.terrain.animate(time);
+        if (standalone) {
+            gameGroup.rotation.set(-.23, startAngle + time * .058, -.06, 'XYZ');
+            controls.update();
+        } else {
+            spinTitle(gameGroup.rotation, performance.now() / 1000);
+        }
+        landscape.animateScopes(time, true);
+        landscape.terrain.animate(time, landscape.scopes);
         goldbergMesh.material.userData.clock.value = time;
         renderer.render(scene, standalone ? camera : titleCamera);
         return;
@@ -2769,10 +2675,14 @@ function animate() {
         }
     }
 
-    if (orteliusMap.visible) return;
+    const seconds = performance.now() / 1000;
+    const surfacing = landscape?.animateScopes(seconds);
+    if (orteliusMap.visible) {
+        if (surfacing) orteliusMap.render();
+        return;
+    }
     if (landscape) {
-        const seconds = performance.now() / 1000;
-        landscape.terrain.animate(seconds);
+        landscape.terrain.animate(seconds, landscape.scopes);
         goldbergMesh.material.userData.clock.value = seconds;
     }
     renderer.render(scene, camera);

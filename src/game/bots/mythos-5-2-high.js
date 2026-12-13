@@ -1,3 +1,4 @@
+import { PRESENT_ODDS, presentValue } from '../Presents.js';
 import { specialMove } from '../SpecialStrategy.js';
 /**
  * Claude Mythos 5.2 High: turn-planning bot for The Game of Land.
@@ -29,11 +30,23 @@ const POT_ME = [90, 62, 46, 32, 20, 9, 0, 0];
 const POT_OP = [45, 31, 23, 16, 10, 4.5, 0, 0];
 const SEC = 22;          // face only one side can still capture
 const PENT_MULT = 1.3;   // unopened pentagons are cheaper and carry a box
-const W_THREAT = 0.35;   // weight of what the opponent can capture next turn
+const W_THREAT = 1.0;    // weight of what the opponent can capture next turn
+// Share of a threat that survives per move it costs beyond the first. A plan
+// that eats the whole enemy turn is slightly less dangerous, and the slope
+// lets the search see that removing one wall puck is progress toward a
+// two-move defense (one steal alone never drops a cheap enclosure).
+const THREAT_COST_STEP = 0.06;
 const DEMAND = 12;       // bonus per unit of threat the opponent cannot answer
-const BOX_BASE = 60;     // mystery-box expectation in hundredths of a tile
-const BOX_OWN = 16;      // bomb exposure per adjacent own tile
-const BOX_OPP = 14;      // bomb collateral per adjacent enemy tile
+// A big enclosure that only waits on one of our unprotected pucks comes back
+// every turn: the enemy re-places whatever wall pucks we steal. The standoff
+// ends only when that puck touches our land, so a share of the threat stays
+// charged by how many moves the nearest adjoining tile still needs (index).
+const GUARD_MIN = 500;
+const GUARD_CAP = 6000;
+const GUARD_LEFT = [0, 0.06, 0.1, 0.13, 0.15];
+const BOX_BASE = presentValue(40, 130, 65) - 100 * PRESENT_ODDS.BOMB;     // mystery-box expectation in hundredths of a tile
+const BOX_OWN = 100 * PRESENT_ODDS.BOMB;      // bomb exposure per adjacent own tile
+const BOX_OPP = 88 * PRESENT_ODDS.BOMB;      // bomb collateral per adjacent enemy tile
 const TURN_MOVES = 3;    // assumed opponent turn budget (not in the context)
 
 const topoCache = new WeakMap();
@@ -304,6 +317,12 @@ function buildThreats(T, S, ctx) {
                 }
             }
             out.push({ opp, need, nv: pl.verts.length, mask, cost: pl.cost, value: pl.value, faces: pl.faces });
+            if (pl.value < GUARD_MIN) continue;
+            for (const v of pl.verts) {
+                if (S.vo[v] !== ctx.me) continue;
+                const w = Math.min(pl.value, GUARD_CAP);
+                if (w > (ctx.guard.get(v) || 0)) ctx.guard.set(v, w);
+            }
         }
     }
     out.sort((a, b) => b.value - a.value || a.cost - b.cost);
@@ -353,6 +372,10 @@ function revalidate(T, S, ctx, t) {
     return null;
 }
 
+function threatWeight(t) {
+    return t.value * (1 - THREAT_COST_STEP * Math.max(0, t.cost - 1));
+}
+
 function packThreats(T, ctx, items) {
     const left = ctx.budget.slice();
     const tick = ++T.ftick;
@@ -371,7 +394,7 @@ function packThreats(T, ctx, items) {
         if (clash) continue;
         for (let j = 0; j < it.faces.length; j++) fmark[it.faces[j]] = tick;
         left[it.opp] -= it.cost;
-        total += it.value;
+        total += threatWeight(it);
     }
     return total;
 }
@@ -394,7 +417,7 @@ function threatTotal(T, S, ctx, threats, changed) {
         if (it) items.push(it);
     }
     if (items.length === 0) return 0;
-    if (items.length === 1) return items[0].value;
+    if (items.length === 1) return threatWeight(items[0]);
     items.sort((a, b) => b.value - a.value);
     const byValue = packThreats(T, ctx, items);
     items.sort((a, b) => b.value / (b.cost + 0.5) - a.value / (a.cost + 0.5));
@@ -462,6 +485,31 @@ function evalStatic(T, S, me) {
     return e;
 }
 
+/** Residual charge for standing enclosures whose gap is our own unprotected puck. */
+function guardLeft(T, S, ctx) {
+    const me = ctx.me;
+    let worst = 0;
+    for (const [g, w] of ctx.guard) {
+        if (S.vo[g] !== me) continue;
+        const fs = T.vf[g];
+        let best = GUARD_LEFT.length - 1;
+        for (let i = 0; i < fs.length && best > 0; i++) {
+            const f = fs[i];
+            if (S.fo[f] === me) {
+                best = 0;
+                break;
+            }
+            if (S.fo[f] !== -1 || T.fallout.has(f)) continue;
+            const vs = T.fv[f];
+            let c = 0;
+            for (let j = 0; j < vs.length && c < best; j++) c += vcost(T, S, me, vs[j]);
+            if (c < best) best = c;
+        }
+        if (w * GUARD_LEFT[best] > worst) worst = w * GUARD_LEFT[best];
+    }
+    return worst;
+}
+
 function evalLeaf(T, S, ctx, threats, changed) {
     const me = ctx.me;
     ctx.nodes++;
@@ -470,7 +518,8 @@ function evalLeaf(T, S, ctx, threats, changed) {
     for (const o of ctx.opps) if (S.sc[o] > maxOther) maxOther = S.sc[o];
     return 100 * (S.sc[me] - maxOther)
         + evalStatic(T, S, me)
-        - W_THREAT * threatTotal(T, S, ctx, threats, changed);
+        - W_THREAT * threatTotal(T, S, ctx, threats, changed)
+        - (ctx.guard.size ? guardLeft(T, S, ctx) : 0);
 }
 
 /** Quiet moves worth searching: threat blocks and steals plus the best local potential swings. */
@@ -623,10 +672,14 @@ function legalFallback(T, S, me) {
 }
 
 export function chooseMove(context) {
+    // Launches and passes go straight through. A plain corner from the shared
+    // policy is held as a hint: under a standing big enclosure threat the
+    // search decides instead, since one off-plan move there loses the region.
     const action = specialMove(context);
-    if (action) return action;
+    const hint = Number.isInteger(action) && action >= 0;
+    if (action && !hint) return action;
     const T = getTopo(context.connectivity);
-    if (!T) return -1;
+    if (!T) return hint ? action : -1;
     const me = context.playerId;
     const players = Array.isArray(context.players) ? context.players : [];
     const scoresIn = Array.isArray(context.scores) ? context.scores : [];
@@ -650,7 +703,7 @@ export function chooseMove(context) {
     }
 
     const fallback = legalFallback(T, S, me);
-    if (fallback === -1) return -1;
+    if (fallback === -1) return hint ? action : -1;
 
     const opps = [];
     const budget = new Array(slots).fill(TURN_MOVES);
@@ -677,12 +730,14 @@ export function chooseMove(context) {
         NT: small ? 20 : mid ? 16 : 10,
         KD: small ? 8 : mid ? 7 : 5,
         KS: small ? 4 : 3,
+        guard: new Map(),
         nodes: 0,
         nodeCap: small ? 5000 : mid ? 4000 : 2500
     };
 
     const r = Math.max(1, context.movesRemaining | 0);
     const threats = buildThreats(T, S, ctx);
+    if (hint && ctx.guard.size === 0) return action;
     const best = searchTurn(T, S, r, 0, threats, ctx);
 
     const v = best.first;

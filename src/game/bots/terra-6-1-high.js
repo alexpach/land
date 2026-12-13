@@ -1,3 +1,4 @@
+import { PRESENT_ODDS, presentValue } from '../Presents.js';
 import { specialMove } from '../SpecialStrategy.js';
 import { buildBoardGraph, simulateCaptures, isVertexProtected } from '../AIEngine.js';
 
@@ -11,7 +12,9 @@ export function chooseMove(context) {
     if (!graph) return -1;
     const rng = context.rng || (() => 0.5);
     const count = players.length || scores.length || 2;
-    const threshold = Math.floor((graph.faceCount - graph.fallout.size) / count) + 1;
+    // Fallout changes during play, while the topology graph is cached.
+    const fallout = context.fallout || graph.fallout;
+    const threshold = Math.floor((graph.faceCount - fallout.size) / count) + 1;
     const moves = Math.max(1, Math.min(3, context.movesRemaining || 1));
     const initialScores = Array.from({ length: count }, (_, p) => scores[p] || 0);
     const tie = Array.from({ length: graph.vertexCount }, () => rng() * 0.001);
@@ -29,13 +32,13 @@ export function chooseMove(context) {
             if (fo.get(a) === p) own++;
             else if (fo.has(a)) enemy++;
         }
-        return 0.16 * (own * 1.1 - enemy * 0.7) - 0.12;
+        return PRESENT_ODDS.BOMB * (own * 1.1 - enemy * 0.7) - presentValue(.15, .25, .15);
     };
     // Value near-complete faces, weighted strongly toward protected anchors.
     function position(vo, fo, p) {
         let result = 0;
         for (let f = 0; f < graph.faceCount; f++) {
-            if (fo.get(f) === p) continue;
+            if (fallout.has(f) || fo.get(f) === p) continue;
             let mine = 0, protectedMine = 0, hostile = 0, protectedHostile = 0;
             for (const v of graph.faceVertices[f]) {
                 const o = vo.get(v);
@@ -74,7 +77,7 @@ export function chooseMove(context) {
                 for (const u of graph.vertexNeighbors[v]) if (vo.get(u) === p) adjacent++;
                 s += adjacent * 0.18 + (adjacent >= 2 ? 0.25 : 0);
                 for (const f of graph.vertexToFaces[v]) {
-                    if (fo.get(f) === p) continue;
+                    if (fallout.has(f) || fo.get(f) === p) continue;
                     let m = 0, hostile = 0, blocked = false, stable = 0;
                     for (const u of graph.faceVertices[f]) {
                         const o = vo.get(u);
@@ -103,7 +106,7 @@ export function chooseMove(context) {
             let adjacent = 0;
             for (const u of graph.vertexNeighbors[v]) if (vo.get(u) === p) adjacent++;
             if (adjacent >= 2) {
-                const sim = simulateCaptures(graph, vo, fo, p);
+                const sim = simulateCaptures(graph, vo, fo, p, [], fallout);
                 for (const f of sim.capturedFaces) {
                     const prev = fo.get(f);
                     if (prev === p) continue;
@@ -139,7 +142,7 @@ export function chooseMove(context) {
             let degree = 0;
             for (const u of graph.vertexNeighbors[v]) if (vertexOwners.get(u) === p) degree++;
             if (degree < 2) continue;
-            const sim = simulateCaptures(graph, vertexOwners, faceOwners, p, [v]);
+            const sim = simulateCaptures(graph, vertexOwners, faceOwners, p, [v], fallout);
             if (!sim.capturedFaces.length) continue;
             const win = initialScores[p] + sim.capturedFaces.length >= threshold;
             const severity = (win ? 1000 : 0) + sim.capturedFaces.length * 2 + sim.stolenFaces.length * 2;
@@ -166,12 +169,15 @@ export function chooseMove(context) {
             for (const v of choices) {
                 const child = apply(node, playerId, v);
                 let score = value(child, playerId);
+                // A final-move steal leaves the corner free for its former owner
+                // to reclaim immediately. Discount its temporary disruption.
+                if (depth === moves - 1 && node.vo.has(v)) score -= 0.8;
                 // Penalize remaining threats at the end of our current turn.
                 if (depth === moves - 1 && score < 10000) {
                     for (const t of threats) {
                         const o = child.vo.get(t.v);
                         if (o === t.p || (o !== undefined && protectedAt(child.vo, child.fo, t.v))) continue;
-                        const sim = simulateCaptures(graph, child.vo, child.fo, t.p, [t.v]);
+                        const sim = simulateCaptures(graph, child.vo, child.fo, t.p, [t.v], fallout);
                         const n = sim.capturedFaces.length;
                         if (n) score -= (child.sc[t.p] + n >= threshold ? 900 : Math.min(7, n * 1.5 + sim.stolenFaces.length));
                     }

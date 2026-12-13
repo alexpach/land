@@ -1,3 +1,4 @@
+import { PRESENT_ODDS, presentValue } from '../Presents.js';
 import { specialMove } from '../SpecialStrategy.js';
 import { buildBoardGraph, isVertexProtected, simulateCaptures } from '../AIEngine.js';
 
@@ -32,8 +33,13 @@ export function chooseMove(context) {
     const evaluatePlace = (v, owners = vertexOwners) => {
         const sim = simulateCaptures(graph, owners, faceOwnersAfter, playerId, [v]);
         let value = sim.capturedFaces.length * 115 + sim.stolenFaces.length * 45 + sim.stolenPucks * 2;
+        if (sim.stolenFaces.some(f => context.silos?.has(f))) value += 130;
         if (myScore + sim.capturedFaces.length >= threshold) value += 100000;
-        for (const f of sim.pentagonsCaptured) value += 3;
+        for (const f of sim.pentagonsCaptured) {
+            if (context.mysteryBoxData?.has(f) && context.mysteryBoxData.get(f) !== false) {
+                value += presentValue(10, 30, 18) - PRESENT_ODDS.BOMB * 115;
+            }
+        }
         let mine = 0, enemy = 0;
         for (const n of graph.vertexNeighbors[v]) {
             const owner = owners.get(n);
@@ -78,7 +84,8 @@ export function chooseMove(context) {
                 const sim = simulateCaptures(graph, after, faceOwners, playerId, [second]);
                 const gain = sim.capturedFaces.length;
                 if (!gain) continue;
-                const score = 200 + gain * 115 + sim.stolenFaces.length * 45 + (myScore + gain >= threshold ? 100000 : 0);
+                const takesSilo = sim.stolenFaces.some(f => context.silos?.has(f));
+                const score = 200 + gain * 115 + sim.stolenFaces.length * 45 + (takesSilo ? 130 : 0) + (myScore + gain >= threshold ? 100000 : 0);
                 if (score > bestScore) { bestScore = score; best = first; }
             }
         }
@@ -93,6 +100,9 @@ export function chooseMove(context) {
         return { v, contact };
     }).sort((a, b) => b.contact - a.contact).slice(0, 12).map(x => x.v);
     const oppBestBefore = maxImmediateGain(graph, vertexOwners, faceOwners, opponents);
+    const urgentOpponents = opponents.filter(id =>
+        (scores[id] || 0) + maxImmediateGain(graph, vertexOwners, faceOwners, [id]) >= threshold
+    );
     for (const v of stealShortlist) {
         const victim = vertexOwners.get(v);
         const after = new Map(vertexOwners);
@@ -104,10 +114,12 @@ export function chooseMove(context) {
         }
         const oppBestAfter = maxImmediateGain(graph, after, faceOwners, opponents);
         const disruption = Math.max(0, oppBestBefore - oppBestAfter);
-        // Empty territory-building placements beat a passive steal. Take over
-        // only when removing this puck measurably removes an immediate rival
-        // capture, instead of entering the turn-by-turn steal loop.
-        const value = disruption > 0 ? -20 + ownAdj * 2 + disruption * 30 : -100;
+        const preventsWin = urgentOpponents.some(id =>
+            (scores[id] || 0) + maxImmediateGain(graph, after, faceOwners, [id]) < threshold
+        );
+        // Ignore single-tile disruptions unless the steal blocks an immediate
+        // win. This keeps ordinary wall-breaking from displacing land building.
+        const value = disruption >= 2 || preventsWin ? -20 + ownAdj * 2 + disruption * 30 : -100;
         if (value > bestScore) { bestScore = value; best = v; }
     }
 

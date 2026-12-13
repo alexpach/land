@@ -1,3 +1,4 @@
+import { PRESENT_ODDS, presentValue, rollMysteryBoxReward } from '../Presents.js';
 import { specialMove } from '../SpecialStrategy.js';
 /**
  * Neon 4 High - Autonomous Strategic Bot for The Game of Land.
@@ -148,10 +149,9 @@ function scoreCaptureEV(graph, res, playerId, fo, scores, winThreshold) {
     for (let i = 0; i < res.openedPentagons.length; i++) {
         const pIdx = res.openedPentagons[i];
         const { ownAdj, oppAdj } = countBombExposureArr(graph, pIdx, playerId, fo);
-        // 36% bonus and 32% silo against penalty and local bomb risk.
-        const upside = 78;
+        const upside = presentValue(50, 110, 65);
         const bombLoss = (1 + ownAdj * 1.15 - oppAdj * 0.7) * 110;
-        const downside = 14 + 0.16 * Math.max(0, bombLoss);
+        const downside = PRESENT_ODDS.BOMB * Math.max(0, bombLoss);
         ev += upside - downside;
         if (ownAdj >= 2 && oppAdj === 0) {
             ev -= ownAdj * 85;
@@ -513,13 +513,9 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
 
             if (faceIsPentagon[fIdx] && mb[fIdx]) {
                 mb[fIdx] = 0;
-                const r = rng();
-                if (r < 0.36) {
-                    bonusMoves += Math.floor(rng() * 3) + 1;
-                } else if (r < 0.52) {
-                    bonusMoves -= (rng() < 0.6 ? 1 : 2);
-                } else if (r < 0.68) {
-                    // BOMB
+                const reward = rollMysteryBoxReward({ rng });
+                bonusMoves += reward.moveDelta;
+                if (reward.type === 'BOMB') {
                     affBuf.fill(0);
                     affBuf[fIdx] = 1;
                     for (let m = 0; m < fvs.length; m++) {
@@ -536,7 +532,7 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
                             fo[af] = -1;
                         }
                     }
-                } // Silo value is estimated separately in scoreCaptureEV.
+                } // Silo and torpedo value is included in capture scoring.
             }
         }
 

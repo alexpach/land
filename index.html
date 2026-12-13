@@ -20,15 +20,26 @@
     #game-ui {
       pointer-events: none;
       font-family: 'Press Start 2P', cursive;
-      position: absolute;
-      top: 20px;
-      left: 20px;
+      position: fixed;
+      top: calc(20px + env(safe-area-inset-top));
+      left: calc(20px + env(safe-area-inset-left));
+      right: calc(20px + env(safe-area-inset-right));
+      display: grid;
+      grid-template-columns: minmax(15em, 1fr) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      overflow-wrap: anywhere;
       color: white;
       font-size: 16px;
       text-shadow: 2px 2px 0px black;
       line-height: 1.5;
       z-index: 1000;
     }
+
+    .turn-info { text-align: left; }
+    .player-scores { text-align: right; }
+    .player-scores .score { white-space: nowrap; }
+    .player-scores small { display: block; }
 
     #controls-ui {
       position: fixed;
@@ -41,6 +52,13 @@
       justify-content: flex-end;
       gap: 10px;
       z-index: 1000;
+    }
+
+    .main-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: inherit;
     }
 
     #controls-ui button:disabled {
@@ -95,35 +113,20 @@
       background-size: 12px;
     }
 
-    #menu-btn {
-      position: absolute;
-      top: 20px;
-      right: 20px;
-      background: #333;
-      color: white;
-      border: 2px solid white;
-      width: 40px;
-      height: 40px;
-      font-family: 'Press Start 2P', cursive;
+    #controls-ui #menu-btn {
+      width: 44px;
+      padding: 0;
       font-size: 20px;
-      cursor: pointer;
-      display: none;
-      /* Hidden on start screen */
-      align-items: center;
-      justify-content: center;
-      box-shadow: 4px 4px 0px black;
-      z-index: 3000;
-      /* Above setup screen */
       transition: transform 0.1s, box-shadow 0.1s;
     }
 
-    #menu-btn:hover {
+    #controls-ui #menu-btn:hover {
       background: #555;
       transform: translate(2px, 2px);
       box-shadow: 2px 2px 0px black;
     }
 
-    #menu-btn:active {
+    #controls-ui #menu-btn:active {
       transform: translate(4px, 4px);
       box-shadow: 0px 0px 0px black;
     }
@@ -253,11 +256,13 @@
       pointer-events: none;
     }
 
-    body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
-    #menu-btn {
+    body > canvas {
       position: fixed;
-      top: calc(12px + env(safe-area-inset-top));
-      right: calc(12px + env(safe-area-inset-right));
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
     }
     @media (max-width: 900px), (max-height: 500px) {
       #controls-ui {
@@ -271,17 +276,34 @@
       #game-ui {
         top: calc(10px + env(safe-area-inset-top));
         left: calc(10px + env(safe-area-inset-left));
-        max-width: 76%;
-        font-size: 10px;
+        right: calc(10px + env(safe-area-inset-right));
+        gap: 8px;
+        font-size: clamp(9px, 2.8vw, 10px);
       }
       #ortelius-map-container > div { display: none; }
       #turn-banner { font-size: 18px !important; }
-      #nuke-target-banner { font-size: 10px !important; max-width: 60vw; white-space: normal !important; }
+      #nuke-target-banner {
+        top: auto !important;
+        bottom: calc(var(--control-height, 50px) + 25px + env(safe-area-inset-bottom));
+        font-size: 10px !important;
+        width: max-content;
+        max-width: 80vw;
+        white-space: normal !important;
+      }
+    }
+
+    @media (max-width: 600px) {
+      #turn-banner {
+        top: calc(env(safe-area-inset-top) + var(--hud-height, 80px) + 24px) !important;
+        transform: translateX(-50%) !important;
+        width: 90%;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
     }
 
     @media (max-width: 374px) {
       #controls-ui button { padding-inline: 7px; font-size: 9px; }
-      #game-ui { font-size: 9px; line-height: 1.38; }
     }
 
   </style>
@@ -352,10 +374,9 @@
           <button id="start-btn">Start Game</button>
         </div>
       </div>
-      <footer><a href="changes/">v2.0.0</a> &copy; 2025 Alex Pachikov. All rights reserved.</footer>
+      <footer><a href="changes/">v2.0.1</a> &copy; 2026 Alex Pachikov. All rights reserved.</footer>
     </div>
   </main>
-  <button id="menu-btn" title="Game Menu" aria-label="Game Menu" aria-haspopup="dialog">☰</button>
   <dialog id="pause-menu" aria-labelledby="pause-title">
     <h2 id="pause-title">PAUSED</h2>
     <div id="pause-options">

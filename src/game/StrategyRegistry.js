@@ -198,8 +198,8 @@ function buildIsolatedBotContext(strategyId, context) {
         turnsSinceCapture: world ? world.turn - world.lastCaptureTurn : 0,
         sightings: structuredClone(world?.sightings ?? []),
         playerId, movesRemaining, budgetMs, difficulty: strategyId,
-        players: (context.players ?? []).map(({ id, name, type, difficulty, torpedoes = 0, nextTurnPenalty = 0 }) =>
-            ({ id, name, type, difficulty, torpedoes, nextTurnPenalty })),
+        players: (context.players ?? []).map(({ id, name, type, difficulty, lastPuckIndex = null, torpedoes = 0, nextTurnPenalty = 0 }) =>
+            ({ id, name, type, difficulty, lastPuckIndex, torpedoes, nextTurnPenalty })),
         scores: [...(context.scores ?? [])],
         rng: context.rng ?? Math.random
     };

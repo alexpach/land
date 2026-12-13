@@ -211,48 +211,7 @@ export function evaluateGameEnd(connectivity, vertexOwners, faceOwners, scores, 
     return { isGameOver: true, winnerId: -1, tiePlayers: winners, reason };
 }
 
-/**
- * Roll a Mystery Box surprise reward.
- * Rewards:
- *  - BONUS (+1, +2, or +3 moves)
- *  - PENALTY (-1 or -2 moves)
- *  - BOMB (local explosion on the captured pentagon)
- *  - NUKE (a single-use silo on the captured tile)
- */
-export function rollMysteryBoxReward({ rng = Math.random } = {}) {
-    const r = rng();
-
-    if (r < 0.36) {
-        const delta = Math.floor(rng() * 3) + 1; // +1, +2, +3
-        return {
-            type: 'BONUS',
-            moveDelta: delta,
-            message: `+${delta} MOVE${delta > 1 ? 'S' : ''}!`,
-            color: '#00FF66'
-        };
-    }
-
-    if (r < 0.52) {
-        const loss = rng() < 0.6 ? 1 : 2; // -1 or -2
-        return {
-            type: 'PENALTY',
-            moveDelta: -loss,
-            message: `-${loss} MOVE${loss > 1 ? 'S' : ''}!`,
-            color: '#FF8800'
-        };
-    }
-
-    if (r < 0.68) {
-        return {
-            type: 'BOMB',
-            moveDelta: 0,
-            message: 'BOMB!',
-            color: '#FF2222'
-        };
-    }
-
-    return { type: 'NUKE', moveDelta: 0, message: 'SILO READY!', color: '#ff88ce' };
-}
+export { rollMysteryBoxReward } from './Presents.js';
 
 // A box bomb retains its original area effect. Only a bomb unclaims neighbors.
 export function computeBlastArea(connectivity, targetFaceIdx, vertexOwners, faceOwners) {
