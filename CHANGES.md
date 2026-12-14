@@ -5,7 +5,8 @@
 - Player cards and the Add Human and Add AI buttons share a responsive grid. The music note stays beside its label.
 - AI players use their model name and version throughout the game, including tournament standings. Saved lineups still work.
 - On iPhone, selected music starts during the first tap and can resume after Safari interrupts playback.
-- Open AI Tournament to see the latest published league standings. The bots and game rules are unchanged.
+- Astra 6.3 now checks the same two-move captures as Astra 6.2. It can remove a blocking puck and replace it to close a loop.
+- Open AI Tournament to see the latest published league standings and how the change affected Astra 6.3.
 
 ## [2.0.1] - 2026-12-13
 - Presents now award a silo 35% of the time, bonus moves 25%, a torpedo 15%, a penalty 15% and a bomb 10%. Bots use the same odds for planning.
