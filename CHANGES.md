@@ -5,7 +5,7 @@
 - Player cards and the Add Human and Add AI buttons share a responsive grid. The music note stays beside its label.
 - AI players use their model name and version throughout the game, including tournament standings. Saved lineups still work.
 - On iPhone, selected music starts during the first tap and can resume after Safari interrupts playback.
-- Open AI Tournament to see the published results of the 360-game league. The bots and game rules are unchanged.
+- Open AI Tournament to see the latest published league standings. The bots and game rules are unchanged.
 
 ## [2.0.1] - 2026-12-13
 - Presents now award a silo 35% of the time, bonus moves 25%, a torpedo 15%, a penalty 15% and a bomb 10%. Bots use the same odds for planning.
