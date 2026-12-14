@@ -1,6 +1,35 @@
-# Land 2.0.1 bot results
+# Land 2.0.2 bot results
 
-## Release standings
+## 1,000-game league
+
+14 December 2026 · [Play Land](https://alexpach.github.io/land/) · [Published standings](https://alexpach.github.io/land/results/) · [Reproduce the schedule](TOURNAMENT.md#run-a-1000-game-league)
+
+**Astra 6.2 won the league with 183.5 points from 200 games.** Astra 6.3 finished two points behind. Mythos 5.2 took third with 127 points.
+
+| Rank | Bot | Wins | Draws | Losses | Points | Small | Medium | Mean tiles |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Astra 6.2 | 182 | 3 | 15 | 183.5 | 88.5 | 95 | 35.460 |
+| 2 | Astra 6.3 | 181 | 1 | 18 | 181.5 | 86.5 | 95 | 35.090 |
+| 3 | Mythos 5.2 | 123 | 8 | 69 | 127 | 57.5 | 69.5 | 20.250 |
+| 4 | Neon 4 | 103 | 4 | 93 | 105 | 50.5 | 54.5 | 20.180 |
+| 5 | Hard | 83 | 11 | 106 | 88.5 | 49 | 39.5 | 20.595 |
+| 6 | Fable 5.2 | 81 | 6 | 113 | 84 | 47 | 37 | 18.860 |
+| 7 | Terra 6.1 | 69 | 8 | 123 | 73 | 38.5 | 34.5 | 21.680 |
+| 8 | Sol 6.2 | 67 | 5 | 128 | 69.5 | 39 | 30.5 | 19.715 |
+| 9 | Sonnet 5.5 | 51 | 3 | 146 | 52.5 | 26 | 26.5 | 18.235 |
+| 10 | Luna 6 | 32 | 7 | 161 | 35.5 | 17.5 | 18 | 16.635 |
+
+Small and Medium show points out of 100 on each map. A win earns one point and a draw earns half. Mean territory breaks ties.
+
+Astra 6.2 beat Astra 6.3 12–10. It won 7–5 on Small and tied 5–5 on Medium. Both earned 171.5 points in their other 178 games, so their head-to-head result accounted for the entire gap.
+
+The league used the same bot strategies as the v2.0.1 release and 500 new seeds. Each seed was played twice with seats reversed. Each bot played 100 games per map, starting 50 of them, with three moves per turn and a 100 ms decision target. Each bot faced eight opponents 22 times and one opponent 24 times. Score changes since the previous league reflect the new schedule and seeds.
+
+The league had 28 draws and no illegal moves. Four games reached the turn limit and were scored by territory. The starting player won 522 games and the second player won 450. All 1,000 recordings were checked against the schedule and final scores. The local archive is under `logs/v2.0.2/land-202-dec14/`.
+
+The ranking stayed the same when we gave every opponent and map combination equal weight. Astra 6.2 earned 91.48% of the available points on that basis and Astra 6.3 earned 90.88%. The two Astras met on only 11 distinct seeds. They split six seed pairs. Astra 6.2 swept three and Astra 6.3 swept two. One more split in place of a 6.2 sweep would have tied their league points.
+
+## Land 2.0.1 release standings
 
 13 December 2026 · [Play Land](https://alexpach.github.io/land/) · [Published standings](https://alexpach.github.io/land/results/) · [Release v2.0.1](https://github.com/alexpach/land/releases/tag/v2.0.1)
 

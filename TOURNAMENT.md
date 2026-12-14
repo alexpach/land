@@ -17,6 +17,17 @@ npm run sim -- --round-robin --players=hard,astra-6-3-high --map=Medium --moves=
 
 The preset includes the installed model bots and stock Hard. Check the printed entrants. Unavailable modules can be skipped by the CLI. For one module under development, follow [the bot guide](HOWTO-BUILD-AI-PLAYER.md). A custom series with `--games` rotates seats while changing the seed. Round robin holds the seed constant across each swap.
 
+## Run a 1,000-game league
+
+```sh
+node scripts/benchmark_bots.mjs land-202-dec14 --league-1000
+node scripts/review_league.mjs land-202-dec14
+```
+
+The run name determines the seeds and the initial pairing order. Use a new name for fresh games. To replay the published schedule, use the name above in a checkout without that run directory. The runner saves a frozen copy of the game, 1,000 JSON recordings, a manifest and the standings under `logs/v2.0.2/land-202-dec14/`.
+
+All ten entrants play once per round in 100 rounds alternating between Small and Medium. Each matchup uses a fresh seed and swaps seats for a second game. Every bot plays 100 games per map and starts 50 of them. The first 99 rounds give each pairing 22 games. The last round adds two games against one opponent per bot. All 1,000 games count toward the standings. Use the separate comparison mode below to evaluate changes against fixed opponents.
+
 ## Freeze and run a full comparison
 
 From the root, run the first two commands when all initial submissions are ready. Review only the league games. After the revisions are complete, use a second, unused run name for the next two commands. Compare the results last.

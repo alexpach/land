@@ -7,6 +7,7 @@ import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { GAME_VERSION, RULESET } from '../src/game/GameLogger.js';
 import { BAKEOFF_ENTRANTS } from '../src/game/StrategyRegistry.js';
+import { thousandGameLeague } from './league_schedule.mjs';
 import { buildRoundRobinSchedule, summarizeTournamentResults } from '../src/game/TournamentEngine.js';
 
 function save(file, data) {
@@ -34,18 +35,7 @@ async function play({ root, jobs, counter }) {
     }
 }
 
-async function benchmark() {
-    const [, , label, ...extraControls] = process.argv;
-    assert.match(label ?? '', /^[a-z0-9_-]+$/, 'Usage: node scripts/benchmark_bots.mjs <new-run-name> [fixed-bot-id ...]');
-    const entrants = ['hard', ...BAKEOFF_ENTRANTS.map(e => e.id)];
-    const controls = [...new Set(['hard', ...extraControls])];
-    assert.ok(controls.every(id => entrants.includes(id)) && controls.length < entrants.length);
-    const root = 'logs/v' + GAME_VERSION + '/' + label;
-    mkdirSync('logs/v' + GAME_VERSION, { recursive: true });
-    mkdirSync(root);
-    copyFileSync('package.json', root + '/package.json');
-    for (const dir of ['game', 'geometry']) cpSync('src/' + dir, root + '/src/' + dir, { recursive: true });
-    const hashes = Object.fromEntries(entrants.slice(1).map(id => [id, policyHash(root, id)]));
+function comparisonSchedule(entrants, controls) {
     const jobs = [];
     for (const group of ['league', 'validation']) {
         for (const mapSize of ['Small', 'Medium']) {
@@ -57,6 +47,23 @@ async function benchmark() {
             }
         }
     }
+    return jobs;
+}
+
+async function benchmark() {
+    const [, , label, ...extraControls] = process.argv;
+    assert.match(label ?? '', /^[a-z0-9_-]+$/, 'Usage: node scripts/benchmark_bots.mjs <new-run-name> [--league-1000 | fixed-bot-id ...]');
+    const leagueOnly = extraControls.length === 1 && extraControls[0] === '--league-1000';
+    const entrants = ['hard', ...BAKEOFF_ENTRANTS.map(e => e.id)];
+    const controls = leagueOnly ? [] : [...new Set(['hard', ...extraControls])];
+    assert.ok(controls.every(id => entrants.includes(id)) && controls.length < entrants.length);
+    const jobs = leagueOnly ? thousandGameLeague(entrants, label) : comparisonSchedule(entrants, controls);
+    const root = 'logs/v' + GAME_VERSION + '/' + label;
+    mkdirSync('logs/v' + GAME_VERSION, { recursive: true });
+    mkdirSync(root);
+    copyFileSync('package.json', root + '/package.json');
+    for (const dir of ['game', 'geometry']) cpSync('src/' + dir, root + '/src/' + dir, { recursive: true });
+    const hashes = Object.fromEntries(entrants.slice(1).map(id => [id, policyHash(root, id)]));
     const workers = Math.min(10, Math.max(1, availableParallelism() - 2));
     const counter = new Int32Array(new SharedArrayBuffer(4));
     const games = [];
@@ -80,8 +87,10 @@ async function benchmark() {
     assert.equal(done, jobs.length);
     const manifest = { version: GAME_VERSION, ruleset: RULESET, entrants, controls, hashes, games };
     save(root + '/manifest.json', manifest);
-    const validation = games.filter(g => g.spec.group === 'validation');
-    save(root + '/validation.json', summarizeTournamentResults(entrants, validation));
+    if (!leagueOnly) {
+        const validation = games.filter(g => g.spec.group === 'validation');
+        save(root + '/validation.json', summarizeTournamentResults(entrants, validation));
+    }
     if (games.some(g => g.metrics.illegalMovesByPlayer.some(Boolean))) process.exitCode = 1;
 }
 
