@@ -23,10 +23,12 @@ Astra 6.3 is the default local AI. Tap a portrait in setup, choose **AI** and se
 
 Both Astra bots use [AstraSearch.js](src/game/AstraSearch.js) to find local loops and larger regions across the globe. They value possible enclosures by area, stolen land, moves needed and whether the region could win the game. They test candidate turns against the next player's reply and, in a duel, their own follow-up. Their simulations protect a rebuilt puck immediately if it touches friendly land. Each bot selects its own search settings and scoring method. Include the shared file when saving or comparing either policy.
 
+With at least two moves left, both Astras check up to four blocking pucks per search position. They evaluate removing a blocker and replacing it on the same corner as a single plan. This keeps a capture in consideration even when the first move alone scores poorly. In play, each step still costs one move and the bot reevaluates after the first step.
+
 | Strategy | How it evaluates choices |
 | --- | --- |
 | [Astra 6.3](src/game/bots/astra-6-3-high.js) | Checks for wins, silo transfers and dangerous rival loops. Searches for short bridges and weighs the rival's reply heavily when comparing large enclosures. |
-| [Astra 6.2](src/game/bots/astra-6-2-high.js) | Explicitly tests two moves that remove a blocker and close the loop. Keeps the full sequence in consideration even if the removal alone looks weak. |
+| [Astra 6.2](src/game/bots/astra-6-2-high.js) | Considers a slightly wider set of turns than 6.3 and gives more weight to its own follow-up after a rival replies. |
 | [Sol 6.2](src/game/bots/sol-6-2-high.js) | Checks for shots that open a same-turn capture. After a stalled opening, looks for uncontested walls. |
 | [Terra 6.1](src/game/bots/terra-6-1-high.js) | Tests a small set of candidate turns against the fallout-adjusted goal. Discounts last-move steals that leave an empty corner. |
 | [Luna 6](src/game/bots/luna-6-high.js) | Values loaded silos and short enclosures. Reserves defensive steals for bigger threats or an immediate rival win. |

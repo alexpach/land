@@ -1,6 +1,54 @@
 # Land 2.0.2 bot results
 
-## 1,000-game league
+## 1,000-game league with the two-move search
+
+14 December 2026 · [Play Land](https://alexpach.github.io/land/) · [Published standings](https://alexpach.github.io/land/results/) · [Match scores (CSV)](public/results/land-202-two-move.csv) · [Reproduce the schedule](TOURNAMENT.md#run-a-1000-game-league)
+
+**Astra 6.3 won the league with 186 wins in 200 games.** Astra 6.2 finished second with 172 points. Mythos 5.2 took third with 119. Astra 6.3 beat Astra 6.2 in 16 of their 22 games. It won 7 of 10 on Small and 9 of 12 on Medium.
+
+| Rank | Bot | Wins | Draws | Losses | Points | Small | Medium | First | Second | Mean tiles |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Astra 6.3 | 186 | 0 | 14 | 186 | 89 | 97 | 93 | 93 | 35.750 |
+| 2 | Astra 6.2 | 172 | 0 | 28 | 172 | 83 | 89 | 88 | 84 | 32.635 |
+| 3 | Mythos 5.2 | 116 | 6 | 78 | 119 | 48.5 | 70.5 | 63.5 | 55.5 | 20.250 |
+| 4 | Neon 4 | 98 | 5 | 97 | 100.5 | 46.5 | 54 | 48 | 52.5 | 21.165 |
+| 5 | Fable 5.2 | 85 | 7 | 108 | 88.5 | 50 | 38.5 | 44 | 44.5 | 18.895 |
+| 6 | Hard | 73 | 6 | 121 | 76 | 37.5 | 38.5 | 42.5 | 33.5 | 20.215 |
+| 7 | Sonnet 5.5 | 71 | 7 | 122 | 74.5 | 45.5 | 29 | 38 | 36.5 | 18.735 |
+| 8 | Sol 6.2 | 68 | 9 | 123 | 72.5 | 39.5 | 33 | 38.5 | 34 | 20.275 |
+| 9 | Terra 6.1 | 65 | 12 | 123 | 71 | 40.5 | 30.5 | 38.5 | 32.5 | 21.145 |
+| 10 | Luna 6 | 37 | 6 | 157 | 40 | 20 | 20 | 21.5 | 18.5 | 17.000 |
+
+Each bot played 100 games per map and started 50 of them. A win earns one point and a draw earns half. Mean territory breaks ties. Small and Medium show points by map. First and Second show points by starting seat.
+
+### How much did the change help?
+
+We replayed all 200 of Astra 6.3’s games with its previous strategy, keeping the opponent, map, seed and starting seats the same. The new strategy earned 186 points, up from 182. It improved 11 outcomes, lost ground in 7 and matched the other 182. Small maps accounted for 3.5 of the four additional points. The earlier strategy scored 85.5 on Small and 96.5 on Medium.
+
+Like Astra 6.2, Astra 6.3 now checks whether removing a blocking puck and replacing it on the same corner will close a loop. The share of steals that led to an immediate capture this way rose from 9.8% to 12.7%. We counted a steal when the bot removed a rival puck. To count as a conversion, the bot had to place its own puck on that corner in the same turn and capture land with that placement. The previous bot converted 219 of 2,244 steals. The new bot converted 278 of 2,191.
+
+| Opponent | Games | Previous 6.3 points | Updated 6.3 points | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Astra 6.2 | 22 | 15.5 | 16 | +0.5 |
+| Mythos 5.2 | 22 | 21 | 22 | +1 |
+| Neon 4 | 22 | 20 | 21 | +1 |
+| Fable 5.2 | 22 | 19 | 20 | +1 |
+| Hard | 24 | 21.5 | 22 | +0.5 |
+| Sonnet 5.5 | 22 | 22 | 22 | 0 |
+| Sol 6.2 | 22 | 21 | 21 | 0 |
+| Terra 6.1 | 22 | 21 | 21 | 0 |
+| Luna 6 | 22 | 21 | 21 | 0 |
+| **Total** | **200** | **182** | **186** | **+4** |
+
+The previous strategy already won 14 games, drew three and lost five against 6.2 on these 11 seeds. The change added half a point in that matchup. The other 3.5 points came against Mythos, Neon, Fable and Hard. Results on different boards can vary.
+
+### Schedule and checks
+
+Each of 500 new seeds was played twice with seats reversed. Each pair of bots played 22 or 24 games with three moves per turn. The league had 29 draws and no illegal moves. Four games reached the turn limit and were scored by territory. The starting player won 501 games and the second player won 470. The decision target was 100 ms. Only Astra 6.3 changed from [the previous field](https://github.com/alexpach/land/tree/d708dd6). The 200 control replays are excluded from the standings.
+
+All 1,200 recordings were checked against the schedule and final territory was reconstructed from the event logs. The local archive is under `logs/v2.0.2/land-202-two-move/`. The CSV lists each game once. The last four columns give the score, winner and ending for the previous 6.3 in the same seats, and are blank for games without 6.3.
+
+## Earlier 1,000-game league before the two-move update
 
 14 December 2026 · [Play Land](https://alexpach.github.io/land/) · [Published standings](https://alexpach.github.io/land/results/) · [Reproduce the schedule](TOURNAMENT.md#run-a-1000-game-league)
 

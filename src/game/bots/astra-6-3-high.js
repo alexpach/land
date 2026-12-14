@@ -162,7 +162,8 @@ function breakSweep(ctx, plan) {
 }
 
 const policy = {
-    width: 15, replies: 6,
+    // Score up to four remove-and-replace captures before pruning the first move.
+    width: 15, replies: 6, replacementProbes: 4,
     region: { attack: 250, defense: 225, majority: 1050 },
     score(env, option, response, followup) {
         if (followup.terminal) return 0.12 * response.value + 0.88 * followup.value;

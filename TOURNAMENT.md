@@ -20,11 +20,13 @@ The preset includes the installed model bots and stock Hard. Check the printed e
 ## Run a 1,000-game league
 
 ```sh
-node scripts/benchmark_bots.mjs land-202-dec14 --league-1000
-node scripts/review_league.mjs land-202-dec14
+node scripts/benchmark_bots.mjs land-202-two-move --league-1000
+node scripts/review_league.mjs land-202-two-move
 ```
 
-The run name determines the seeds and the initial pairing order. Use a new name for fresh games. To replay the published schedule, use the name above in a checkout without that run directory. The runner saves a frozen copy of the game, 1,000 JSON recordings, a manifest and the standings under `logs/v2.0.2/land-202-dec14/`.
+The run name determines the seeds and the initial pairing order. Use a new name for fresh games. To replay the published schedule, use the name above in a checkout without that run directory. The runner saves a frozen copy of the game, 1,000 JSON recordings, a manifest and the standings under `logs/v2.0.2/land-202-two-move/`.
+
+For the earlier league, use `land-202-dec14` at [commit d708dd6](https://github.com/alexpach/land/tree/d708dd6). To check the effect of the two-move search, use the new schedule on that earlier commit in a separate checkout. Compare the 200 games involving Astra 6.3 by seed, map and seat. The other nine bots and the game engine are identical in both versions.
 
 All ten entrants play once per round in 100 rounds alternating between Small and Medium. Each matchup uses a fresh seed and swaps seats for a second game. Every bot plays 100 games per map and starts 50 of them. The first 99 rounds give each pairing 22 games. The last round adds two games against one opponent per bot. All 1,000 games count toward the standings. Use the separate comparison mode below to evaluate changes against fixed opponents.
 

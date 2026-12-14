@@ -1,0 +1,1001 @@
+seed,map,first,second,first_tiles,second_tiles,winner,reason,original_63_first_tiles,original_63_second_tiles,original_63_winner,original_63_reason
+land-202-two-move-1,Small,Astra 6.2,Terra 6.1,21,0,Astra 6.2,majority,,,,
+land-202-two-move-1,Small,Terra 6.1,Astra 6.2,9,20,Astra 6.2,majority,,,,
+land-202-two-move-2,Small,Luna 6,Fable 5.2,21,11,Luna 6,majority,,,,
+land-202-two-move-2,Small,Fable 5.2,Luna 6,13,13,Draw,board_full,,,,
+land-202-two-move-3,Small,Astra 6.3,Hard,15,13,Astra 6.3,board_full,18,9,Astra 6.3,majority
+land-202-two-move-3,Small,Hard,Astra 6.3,8,21,Astra 6.3,majority,8,21,Astra 6.3,majority
+land-202-two-move-4,Small,Mythos 5.2,Sonnet 5.5,10,17,Sonnet 5.5,no_moves,,,,
+land-202-two-move-4,Small,Sonnet 5.5,Mythos 5.2,11,11,Draw,board_full,,,,
+land-202-two-move-5,Small,Sol 6.2,Neon 4,14,13,Sol 6.2,board_full,,,,
+land-202-two-move-5,Small,Neon 4,Sol 6.2,9,14,Sol 6.2,board_full,,,,
+land-202-two-move-6,Medium,Astra 6.2,Fable 5.2,52,8,Astra 6.2,majority,,,,
+land-202-two-move-6,Medium,Fable 5.2,Astra 6.2,4,47,Astra 6.2,majority,,,,
+land-202-two-move-7,Medium,Terra 6.1,Hard,37,36,Terra 6.1,board_full,,,,
+land-202-two-move-7,Medium,Hard,Terra 6.1,34,39,Terra 6.1,board_full,,,,
+land-202-two-move-8,Medium,Luna 6,Sonnet 5.5,30,38,Sonnet 5.5,no_moves,,,,
+land-202-two-move-8,Medium,Sonnet 5.5,Luna 6,29,42,Luna 6,no_moves,,,,
+land-202-two-move-9,Medium,Astra 6.3,Neon 4,45,0,Astra 6.3,majority,46,0,Astra 6.3,majority
+land-202-two-move-9,Medium,Neon 4,Astra 6.3,11,46,Astra 6.3,majority,16,47,Astra 6.3,majority
+land-202-two-move-10,Medium,Mythos 5.2,Sol 6.2,37,24,Mythos 5.2,board_full,,,,
+land-202-two-move-10,Medium,Sol 6.2,Mythos 5.2,33,32,Sol 6.2,board_full,,,,
+land-202-two-move-11,Small,Astra 6.2,Hard,19,3,Astra 6.2,majority,,,,
+land-202-two-move-11,Small,Hard,Astra 6.2,5,20,Astra 6.2,majority,,,,
+land-202-two-move-12,Small,Fable 5.2,Sonnet 5.5,18,9,Fable 5.2,board_full,,,,
+land-202-two-move-12,Small,Sonnet 5.5,Fable 5.2,10,18,Fable 5.2,board_full,,,,
+land-202-two-move-13,Small,Terra 6.1,Neon 4,13,14,Neon 4,board_full,,,,
+land-202-two-move-13,Small,Neon 4,Terra 6.1,20,8,Neon 4,majority,,,,
+land-202-two-move-14,Small,Luna 6,Sol 6.2,17,8,Luna 6,no_moves,,,,
+land-202-two-move-14,Small,Sol 6.2,Luna 6,19,6,Sol 6.2,majority,,,,
+land-202-two-move-15,Small,Astra 6.3,Mythos 5.2,23,6,Astra 6.3,majority,20,0,Astra 6.3,majority
+land-202-two-move-15,Small,Mythos 5.2,Astra 6.3,2,20,Astra 6.3,majority,2,20,Astra 6.3,majority
+land-202-two-move-16,Medium,Astra 6.2,Sonnet 5.5,49,7,Astra 6.2,majority,,,,
+land-202-two-move-16,Medium,Sonnet 5.5,Astra 6.2,0,86,Astra 6.2,majority,,,,
+land-202-two-move-17,Medium,Hard,Neon 4,36,31,Hard,board_full,,,,
+land-202-two-move-17,Medium,Neon 4,Hard,44,27,Neon 4,no_moves,,,,
+land-202-two-move-18,Medium,Fable 5.2,Sol 6.2,33,38,Sol 6.2,board_full,,,,
+land-202-two-move-18,Medium,Sol 6.2,Fable 5.2,35,37,Fable 5.2,board_full,,,,
+land-202-two-move-19,Medium,Terra 6.1,Mythos 5.2,30,34,Mythos 5.2,no_moves,,,,
+land-202-two-move-19,Medium,Mythos 5.2,Terra 6.1,43,26,Mythos 5.2,no_moves,,,,
+land-202-two-move-20,Medium,Luna 6,Astra 6.3,0,56,Astra 6.3,majority,0,56,Astra 6.3,majority
+land-202-two-move-20,Medium,Astra 6.3,Luna 6,90,0,Astra 6.3,majority,90,0,Astra 6.3,majority
+land-202-two-move-21,Small,Astra 6.2,Neon 4,23,4,Astra 6.2,majority,,,,
+land-202-two-move-21,Small,Neon 4,Astra 6.2,9,10,Astra 6.2,board_full,,,,
+land-202-two-move-22,Small,Sonnet 5.5,Sol 6.2,19,7,Sonnet 5.5,majority,,,,
+land-202-two-move-22,Small,Sol 6.2,Sonnet 5.5,8,20,Sonnet 5.5,majority,,,,
+land-202-two-move-23,Small,Hard,Mythos 5.2,15,16,Mythos 5.2,board_full,,,,
+land-202-two-move-23,Small,Mythos 5.2,Hard,13,1,Mythos 5.2,no_moves,,,,
+land-202-two-move-24,Small,Fable 5.2,Astra 6.3,15,14,Fable 5.2,board_full,15,14,Fable 5.2,board_full
+land-202-two-move-24,Small,Astra 6.3,Fable 5.2,22,8,Astra 6.3,majority,21,0,Astra 6.3,majority
+land-202-two-move-25,Small,Terra 6.1,Luna 6,21,10,Terra 6.1,majority,,,,
+land-202-two-move-25,Small,Luna 6,Terra 6.1,13,15,Terra 6.1,board_full,,,,
+land-202-two-move-26,Medium,Astra 6.2,Sol 6.2,45,17,Astra 6.2,majority,,,,
+land-202-two-move-26,Medium,Sol 6.2,Astra 6.2,0,47,Astra 6.2,majority,,,,
+land-202-two-move-27,Medium,Neon 4,Mythos 5.2,9,33,Mythos 5.2,no_moves,,,,
+land-202-two-move-27,Medium,Mythos 5.2,Neon 4,33,13,Mythos 5.2,no_moves,,,,
+land-202-two-move-28,Medium,Sonnet 5.5,Astra 6.3,15,51,Astra 6.3,majority,4,57,Astra 6.3,majority
+land-202-two-move-28,Medium,Astra 6.3,Sonnet 5.5,55,2,Astra 6.3,majority,55,2,Astra 6.3,majority
+land-202-two-move-29,Medium,Hard,Luna 6,40,30,Hard,board_full,,,,
+land-202-two-move-29,Medium,Luna 6,Hard,35,35,Draw,board_full,,,,
+land-202-two-move-30,Medium,Fable 5.2,Terra 6.1,37,35,Fable 5.2,board_full,,,,
+land-202-two-move-30,Medium,Terra 6.1,Fable 5.2,35,35,Draw,board_full,,,,
+land-202-two-move-31,Small,Astra 6.2,Mythos 5.2,21,1,Astra 6.2,majority,,,,
+land-202-two-move-31,Small,Mythos 5.2,Astra 6.2,1,21,Astra 6.2,majority,,,,
+land-202-two-move-32,Small,Sol 6.2,Astra 6.3,0,21,Astra 6.3,majority,0,22,Astra 6.3,majority
+land-202-two-move-32,Small,Astra 6.3,Sol 6.2,20,10,Astra 6.3,board_full,20,10,Astra 6.3,board_full
+land-202-two-move-33,Small,Neon 4,Luna 6,10,15,Luna 6,board_full,,,,
+land-202-two-move-33,Small,Luna 6,Neon 4,11,16,Neon 4,board_full,,,,
+land-202-two-move-34,Small,Sonnet 5.5,Terra 6.1,17,13,Sonnet 5.5,board_full,,,,
+land-202-two-move-34,Small,Terra 6.1,Sonnet 5.5,11,18,Sonnet 5.5,board_full,,,,
+land-202-two-move-35,Small,Hard,Fable 5.2,13,14,Fable 5.2,board_full,,,,
+land-202-two-move-35,Small,Fable 5.2,Hard,15,16,Hard,board_full,,,,
+land-202-two-move-36,Medium,Astra 6.2,Astra 6.3,27,42,Astra 6.3,board_full,36,36,Draw,board_full
+land-202-two-move-36,Medium,Astra 6.3,Astra 6.2,45,20,Astra 6.3,majority,33,26,Astra 6.3,board_full
+land-202-two-move-37,Medium,Mythos 5.2,Luna 6,38,20,Mythos 5.2,board_full,,,,
+land-202-two-move-37,Medium,Luna 6,Mythos 5.2,24,33,Mythos 5.2,board_full,,,,
+land-202-two-move-38,Medium,Sol 6.2,Terra 6.1,41,34,Sol 6.2,board_full,,,,
+land-202-two-move-38,Medium,Terra 6.1,Sol 6.2,35,38,Sol 6.2,board_full,,,,
+land-202-two-move-39,Medium,Neon 4,Fable 5.2,28,42,Fable 5.2,no_moves,,,,
+land-202-two-move-39,Medium,Fable 5.2,Neon 4,37,23,Fable 5.2,no_moves,,,,
+land-202-two-move-40,Medium,Sonnet 5.5,Hard,38,28,Sonnet 5.5,board_full,,,,
+land-202-two-move-40,Medium,Hard,Sonnet 5.5,34,31,Hard,board_full,,,,
+land-202-two-move-41,Small,Astra 6.2,Luna 6,22,0,Astra 6.2,majority,,,,
+land-202-two-move-41,Small,Luna 6,Astra 6.2,0,21,Astra 6.2,majority,,,,
+land-202-two-move-42,Small,Astra 6.3,Terra 6.1,22,5,Astra 6.3,majority,22,5,Astra 6.3,majority
+land-202-two-move-42,Small,Terra 6.1,Astra 6.3,8,24,Astra 6.3,majority,8,24,Astra 6.3,majority
+land-202-two-move-43,Small,Mythos 5.2,Fable 5.2,7,21,Fable 5.2,majority,,,,
+land-202-two-move-43,Small,Fable 5.2,Mythos 5.2,6,20,Mythos 5.2,majority,,,,
+land-202-two-move-44,Small,Sol 6.2,Hard,6,19,Hard,majority,,,,
+land-202-two-move-44,Small,Hard,Sol 6.2,8,16,Sol 6.2,board_full,,,,
+land-202-two-move-45,Small,Neon 4,Sonnet 5.5,20,9,Neon 4,majority,,,,
+land-202-two-move-45,Small,Sonnet 5.5,Neon 4,10,15,Neon 4,board_full,,,,
+land-202-two-move-46,Medium,Astra 6.2,Terra 6.1,47,0,Astra 6.2,majority,,,,
+land-202-two-move-46,Medium,Terra 6.1,Astra 6.2,0,46,Astra 6.2,majority,,,,
+land-202-two-move-47,Medium,Luna 6,Fable 5.2,25,31,Fable 5.2,no_moves,,,,
+land-202-two-move-47,Medium,Fable 5.2,Luna 6,29,35,Luna 6,no_moves,,,,
+land-202-two-move-48,Medium,Astra 6.3,Hard,47,17,Astra 6.3,majority,47,17,Astra 6.3,majority
+land-202-two-move-48,Medium,Hard,Astra 6.3,18,49,Astra 6.3,majority,19,51,Astra 6.3,majority
+land-202-two-move-49,Medium,Mythos 5.2,Sonnet 5.5,32,33,Sonnet 5.5,board_full,,,,
+land-202-two-move-49,Medium,Sonnet 5.5,Mythos 5.2,35,37,Mythos 5.2,board_full,,,,
+land-202-two-move-50,Medium,Sol 6.2,Neon 4,35,36,Neon 4,board_full,,,,
+land-202-two-move-50,Medium,Neon 4,Sol 6.2,46,23,Neon 4,majority,,,,
+land-202-two-move-51,Small,Astra 6.2,Fable 5.2,21,9,Astra 6.2,majority,,,,
+land-202-two-move-51,Small,Fable 5.2,Astra 6.2,17,6,Fable 5.2,no_moves,,,,
+land-202-two-move-52,Small,Terra 6.1,Hard,11,16,Hard,board_full,,,,
+land-202-two-move-52,Small,Hard,Terra 6.1,13,17,Terra 6.1,board_full,,,,
+land-202-two-move-53,Small,Luna 6,Sonnet 5.5,6,17,Sonnet 5.5,board_full,,,,
+land-202-two-move-53,Small,Sonnet 5.5,Luna 6,19,9,Sonnet 5.5,majority,,,,
+land-202-two-move-54,Small,Astra 6.3,Neon 4,18,4,Astra 6.3,majority,18,4,Astra 6.3,majority
+land-202-two-move-54,Small,Neon 4,Astra 6.3,3,22,Astra 6.3,majority,3,22,Astra 6.3,majority
+land-202-two-move-55,Small,Mythos 5.2,Sol 6.2,13,11,Mythos 5.2,board_full,,,,
+land-202-two-move-55,Small,Sol 6.2,Mythos 5.2,17,12,Sol 6.2,board_full,,,,
+land-202-two-move-56,Medium,Astra 6.2,Hard,45,4,Astra 6.2,majority,,,,
+land-202-two-move-56,Medium,Hard,Astra 6.2,8,58,Astra 6.2,majority,,,,
+land-202-two-move-57,Medium,Fable 5.2,Sonnet 5.5,29,41,Sonnet 5.5,board_full,,,,
+land-202-two-move-57,Medium,Sonnet 5.5,Fable 5.2,31,35,Fable 5.2,board_full,,,,
+land-202-two-move-58,Medium,Terra 6.1,Neon 4,34,36,Neon 4,board_full,,,,
+land-202-two-move-58,Medium,Neon 4,Terra 6.1,37,36,Neon 4,board_full,,,,
+land-202-two-move-59,Medium,Luna 6,Sol 6.2,37,31,Luna 6,no_moves,,,,
+land-202-two-move-59,Medium,Sol 6.2,Luna 6,38,25,Sol 6.2,no_moves,,,,
+land-202-two-move-60,Medium,Astra 6.3,Mythos 5.2,49,13,Astra 6.3,majority,56,10,Astra 6.3,majority
+land-202-two-move-60,Medium,Mythos 5.2,Astra 6.3,1,54,Astra 6.3,majority,10,55,Astra 6.3,majority
+land-202-two-move-61,Small,Astra 6.2,Sonnet 5.5,22,0,Astra 6.2,majority,,,,
+land-202-two-move-61,Small,Sonnet 5.5,Astra 6.2,0,23,Astra 6.2,majority,,,,
+land-202-two-move-62,Small,Hard,Neon 4,9,14,Neon 4,board_full,,,,
+land-202-two-move-62,Small,Neon 4,Hard,11,15,Hard,board_full,,,,
+land-202-two-move-63,Small,Fable 5.2,Sol 6.2,14,14,Draw,board_full,,,,
+land-202-two-move-63,Small,Sol 6.2,Fable 5.2,14,7,Sol 6.2,no_moves,,,,
+land-202-two-move-64,Small,Terra 6.1,Mythos 5.2,18,11,Terra 6.1,board_full,,,,
+land-202-two-move-64,Small,Mythos 5.2,Terra 6.1,12,18,Terra 6.1,board_full,,,,
+land-202-two-move-65,Small,Luna 6,Astra 6.3,1,22,Astra 6.3,majority,0,21,Astra 6.3,majority
+land-202-two-move-65,Small,Astra 6.3,Luna 6,21,1,Astra 6.3,majority,21,1,Astra 6.3,majority
+land-202-two-move-66,Medium,Astra 6.2,Neon 4,45,9,Astra 6.2,majority,,,,
+land-202-two-move-66,Medium,Neon 4,Astra 6.2,21,46,Astra 6.2,majority,,,,
+land-202-two-move-67,Medium,Sonnet 5.5,Sol 6.2,38,36,Sonnet 5.5,board_full,,,,
+land-202-two-move-67,Medium,Sol 6.2,Sonnet 5.5,39,34,Sol 6.2,board_full,,,,
+land-202-two-move-68,Medium,Hard,Mythos 5.2,30,32,Mythos 5.2,no_moves,,,,
+land-202-two-move-68,Medium,Mythos 5.2,Hard,36,22,Mythos 5.2,no_moves,,,,
+land-202-two-move-69,Medium,Fable 5.2,Astra 6.3,0,47,Astra 6.3,majority,13,49,Astra 6.3,majority
+land-202-two-move-69,Medium,Astra 6.3,Fable 5.2,53,8,Astra 6.3,majority,53,8,Astra 6.3,majority
+land-202-two-move-70,Medium,Terra 6.1,Luna 6,39,31,Terra 6.1,board_full,,,,
+land-202-two-move-70,Medium,Luna 6,Terra 6.1,33,39,Terra 6.1,board_full,,,,
+land-202-two-move-71,Small,Astra 6.2,Sol 6.2,21,7,Astra 6.2,majority,,,,
+land-202-two-move-71,Small,Sol 6.2,Astra 6.2,1,21,Astra 6.2,majority,,,,
+land-202-two-move-72,Small,Neon 4,Mythos 5.2,13,15,Mythos 5.2,board_full,,,,
+land-202-two-move-72,Small,Mythos 5.2,Neon 4,15,12,Mythos 5.2,no_moves,,,,
+land-202-two-move-73,Small,Sonnet 5.5,Astra 6.3,0,20,Astra 6.3,majority,5,20,Astra 6.3,majority
+land-202-two-move-73,Small,Astra 6.3,Sonnet 5.5,21,8,Astra 6.3,majority,21,0,Astra 6.3,majority
+land-202-two-move-74,Small,Hard,Luna 6,19,9,Hard,majority,,,,
+land-202-two-move-74,Small,Luna 6,Hard,21,8,Luna 6,majority,,,,
+land-202-two-move-75,Small,Fable 5.2,Terra 6.1,19,10,Fable 5.2,board_full,,,,
+land-202-two-move-75,Small,Terra 6.1,Fable 5.2,11,19,Fable 5.2,board_full,,,,
+land-202-two-move-76,Medium,Astra 6.2,Mythos 5.2,2,9,Mythos 5.2,turn_cap,,,,
+land-202-two-move-76,Medium,Mythos 5.2,Astra 6.2,8,46,Astra 6.2,majority,,,,
+land-202-two-move-77,Medium,Sol 6.2,Astra 6.3,21,45,Astra 6.3,majority,18,46,Astra 6.3,majority
+land-202-two-move-77,Medium,Astra 6.3,Sol 6.2,46,2,Astra 6.3,majority,61,2,Astra 6.3,majority
+land-202-two-move-78,Medium,Neon 4,Luna 6,40,33,Neon 4,board_full,,,,
+land-202-two-move-78,Medium,Luna 6,Neon 4,34,41,Neon 4,board_full,,,,
+land-202-two-move-79,Medium,Sonnet 5.5,Terra 6.1,37,36,Sonnet 5.5,board_full,,,,
+land-202-two-move-79,Medium,Terra 6.1,Sonnet 5.5,33,37,Sonnet 5.5,board_full,,,,
+land-202-two-move-80,Medium,Hard,Fable 5.2,37,32,Hard,board_full,,,,
+land-202-two-move-80,Medium,Fable 5.2,Hard,35,31,Fable 5.2,board_full,,,,
+land-202-two-move-81,Small,Astra 6.2,Astra 6.3,3,20,Astra 6.3,majority,3,20,Astra 6.3,majority
+land-202-two-move-81,Small,Astra 6.3,Astra 6.2,20,7,Astra 6.3,majority,20,6,Astra 6.3,majority
+land-202-two-move-82,Small,Mythos 5.2,Luna 6,15,14,Mythos 5.2,no_moves,,,,
+land-202-two-move-82,Small,Luna 6,Mythos 5.2,8,15,Mythos 5.2,no_moves,,,,
+land-202-two-move-83,Small,Sol 6.2,Terra 6.1,15,15,Draw,board_full,,,,
+land-202-two-move-83,Small,Terra 6.1,Sol 6.2,14,15,Sol 6.2,board_full,,,,
+land-202-two-move-84,Small,Neon 4,Fable 5.2,7,11,Fable 5.2,no_moves,,,,
+land-202-two-move-84,Small,Fable 5.2,Neon 4,8,20,Neon 4,majority,,,,
+land-202-two-move-85,Small,Sonnet 5.5,Hard,15,15,Draw,board_full,,,,
+land-202-two-move-85,Small,Hard,Sonnet 5.5,15,14,Hard,board_full,,,,
+land-202-two-move-86,Medium,Astra 6.2,Luna 6,51,0,Astra 6.2,majority,,,,
+land-202-two-move-86,Medium,Luna 6,Astra 6.2,13,47,Astra 6.2,majority,,,,
+land-202-two-move-87,Medium,Astra 6.3,Terra 6.1,54,0,Astra 6.3,majority,54,0,Astra 6.3,majority
+land-202-two-move-87,Medium,Terra 6.1,Astra 6.3,15,47,Astra 6.3,majority,15,47,Astra 6.3,majority
+land-202-two-move-88,Medium,Mythos 5.2,Fable 5.2,29,22,Mythos 5.2,no_moves,,,,
+land-202-two-move-88,Medium,Fable 5.2,Mythos 5.2,43,24,Fable 5.2,board_full,,,,
+land-202-two-move-89,Medium,Sol 6.2,Hard,39,37,Sol 6.2,board_full,,,,
+land-202-two-move-89,Medium,Hard,Sol 6.2,40,33,Hard,board_full,,,,
+land-202-two-move-90,Medium,Neon 4,Sonnet 5.5,40,34,Neon 4,board_full,,,,
+land-202-two-move-90,Medium,Sonnet 5.5,Neon 4,30,41,Neon 4,board_full,,,,
+land-202-two-move-91,Small,Astra 6.2,Terra 6.1,20,12,Astra 6.2,board_full,,,,
+land-202-two-move-91,Small,Terra 6.1,Astra 6.2,10,21,Astra 6.2,majority,,,,
+land-202-two-move-92,Small,Luna 6,Fable 5.2,14,12,Luna 6,board_full,,,,
+land-202-two-move-92,Small,Fable 5.2,Luna 6,17,10,Fable 5.2,no_moves,,,,
+land-202-two-move-93,Small,Astra 6.3,Hard,22,4,Astra 6.3,majority,22,0,Astra 6.3,majority
+land-202-two-move-93,Small,Hard,Astra 6.3,13,16,Astra 6.3,board_full,2,21,Astra 6.3,majority
+land-202-two-move-94,Small,Mythos 5.2,Sonnet 5.5,9,13,Sonnet 5.5,board_full,,,,
+land-202-two-move-94,Small,Sonnet 5.5,Mythos 5.2,7,12,Mythos 5.2,no_moves,,,,
+land-202-two-move-95,Small,Sol 6.2,Neon 4,12,19,Neon 4,board_full,,,,
+land-202-two-move-95,Small,Neon 4,Sol 6.2,17,11,Neon 4,board_full,,,,
+land-202-two-move-96,Medium,Astra 6.2,Fable 5.2,48,14,Astra 6.2,majority,,,,
+land-202-two-move-96,Medium,Fable 5.2,Astra 6.2,1,59,Astra 6.2,majority,,,,
+land-202-two-move-97,Medium,Terra 6.1,Hard,35,37,Hard,board_full,,,,
+land-202-two-move-97,Medium,Hard,Terra 6.1,26,39,Terra 6.1,no_moves,,,,
+land-202-two-move-98,Medium,Luna 6,Sonnet 5.5,39,29,Luna 6,board_full,,,,
+land-202-two-move-98,Medium,Sonnet 5.5,Luna 6,35,35,Draw,no_moves,,,,
+land-202-two-move-99,Medium,Astra 6.3,Neon 4,83,0,Astra 6.3,majority,51,6,Astra 6.3,majority
+land-202-two-move-99,Medium,Neon 4,Astra 6.3,0,87,Astra 6.3,majority,13,52,Astra 6.3,majority
+land-202-two-move-100,Medium,Mythos 5.2,Sol 6.2,34,32,Mythos 5.2,no_moves,,,,
+land-202-two-move-100,Medium,Sol 6.2,Mythos 5.2,18,43,Mythos 5.2,majority,,,,
+land-202-two-move-101,Small,Astra 6.2,Hard,18,8,Astra 6.2,board_full,,,,
+land-202-two-move-101,Small,Hard,Astra 6.2,13,16,Astra 6.2,board_full,,,,
+land-202-two-move-102,Small,Fable 5.2,Sonnet 5.5,16,9,Fable 5.2,board_full,,,,
+land-202-two-move-102,Small,Sonnet 5.5,Fable 5.2,19,6,Sonnet 5.5,majority,,,,
+land-202-two-move-103,Small,Terra 6.1,Neon 4,18,11,Terra 6.1,board_full,,,,
+land-202-two-move-103,Small,Neon 4,Terra 6.1,12,15,Terra 6.1,board_full,,,,
+land-202-two-move-104,Small,Luna 6,Sol 6.2,11,14,Sol 6.2,board_full,,,,
+land-202-two-move-104,Small,Sol 6.2,Luna 6,8,21,Luna 6,majority,,,,
+land-202-two-move-105,Small,Astra 6.3,Mythos 5.2,19,9,Astra 6.3,board_full,19,9,Astra 6.3,board_full
+land-202-two-move-105,Small,Mythos 5.2,Astra 6.3,0,22,Astra 6.3,majority,1,20,Astra 6.3,majority
+land-202-two-move-106,Medium,Astra 6.2,Sonnet 5.5,51,10,Astra 6.2,majority,,,,
+land-202-two-move-106,Medium,Sonnet 5.5,Astra 6.2,1,53,Astra 6.2,majority,,,,
+land-202-two-move-107,Medium,Hard,Neon 4,32,33,Neon 4,no_moves,,,,
+land-202-two-move-107,Medium,Neon 4,Hard,36,33,Neon 4,board_full,,,,
+land-202-two-move-108,Medium,Fable 5.2,Sol 6.2,35,36,Sol 6.2,board_full,,,,
+land-202-two-move-108,Medium,Sol 6.2,Fable 5.2,33,32,Sol 6.2,board_full,,,,
+land-202-two-move-109,Medium,Terra 6.1,Mythos 5.2,24,42,Mythos 5.2,board_full,,,,
+land-202-two-move-109,Medium,Mythos 5.2,Terra 6.1,34,28,Mythos 5.2,no_moves,,,,
+land-202-two-move-110,Medium,Luna 6,Astra 6.3,0,53,Astra 6.3,majority,0,53,Astra 6.3,majority
+land-202-two-move-110,Medium,Astra 6.3,Luna 6,46,11,Astra 6.3,majority,46,11,Astra 6.3,majority
+land-202-two-move-111,Small,Astra 6.2,Neon 4,24,1,Astra 6.2,majority,,,,
+land-202-two-move-111,Small,Neon 4,Astra 6.2,5,20,Astra 6.2,majority,,,,
+land-202-two-move-112,Small,Sonnet 5.5,Sol 6.2,16,10,Sonnet 5.5,board_full,,,,
+land-202-two-move-112,Small,Sol 6.2,Sonnet 5.5,11,13,Sonnet 5.5,no_moves,,,,
+land-202-two-move-113,Small,Hard,Mythos 5.2,0,13,Mythos 5.2,no_moves,,,,
+land-202-two-move-113,Small,Mythos 5.2,Hard,20,3,Mythos 5.2,majority,,,,
+land-202-two-move-114,Small,Fable 5.2,Astra 6.3,9,17,Astra 6.3,board_full,11,16,Astra 6.3,board_full
+land-202-two-move-114,Small,Astra 6.3,Fable 5.2,21,9,Astra 6.3,majority,21,9,Astra 6.3,majority
+land-202-two-move-115,Small,Terra 6.1,Luna 6,17,10,Terra 6.1,board_full,,,,
+land-202-two-move-115,Small,Luna 6,Terra 6.1,15,15,Draw,board_full,,,,
+land-202-two-move-116,Medium,Astra 6.2,Sol 6.2,47,15,Astra 6.2,majority,,,,
+land-202-two-move-116,Medium,Sol 6.2,Astra 6.2,14,48,Astra 6.2,majority,,,,
+land-202-two-move-117,Medium,Neon 4,Mythos 5.2,34,33,Neon 4,board_full,,,,
+land-202-two-move-117,Medium,Mythos 5.2,Neon 4,35,24,Mythos 5.2,no_moves,,,,
+land-202-two-move-118,Medium,Sonnet 5.5,Astra 6.3,19,57,Astra 6.3,majority,19,57,Astra 6.3,majority
+land-202-two-move-118,Medium,Astra 6.3,Sonnet 5.5,52,0,Astra 6.3,majority,46,10,Astra 6.3,majority
+land-202-two-move-119,Medium,Hard,Luna 6,40,33,Hard,board_full,,,,
+land-202-two-move-119,Medium,Luna 6,Hard,35,40,Hard,board_full,,,,
+land-202-two-move-120,Medium,Fable 5.2,Terra 6.1,32,37,Terra 6.1,board_full,,,,
+land-202-two-move-120,Medium,Terra 6.1,Fable 5.2,34,34,Draw,board_full,,,,
+land-202-two-move-121,Small,Astra 6.2,Mythos 5.2,22,6,Astra 6.2,majority,,,,
+land-202-two-move-121,Small,Mythos 5.2,Astra 6.2,17,6,Mythos 5.2,no_moves,,,,
+land-202-two-move-122,Small,Sol 6.2,Astra 6.3,6,23,Astra 6.3,majority,6,23,Astra 6.3,majority
+land-202-two-move-122,Small,Astra 6.3,Sol 6.2,21,0,Astra 6.3,majority,21,0,Astra 6.3,majority
+land-202-two-move-123,Small,Neon 4,Luna 6,19,7,Neon 4,majority,,,,
+land-202-two-move-123,Small,Luna 6,Neon 4,6,18,Neon 4,board_full,,,,
+land-202-two-move-124,Small,Sonnet 5.5,Terra 6.1,8,20,Terra 6.1,majority,,,,
+land-202-two-move-124,Small,Terra 6.1,Sonnet 5.5,19,10,Terra 6.1,board_full,,,,
+land-202-two-move-125,Small,Hard,Fable 5.2,7,18,Fable 5.2,board_full,,,,
+land-202-two-move-125,Small,Fable 5.2,Hard,8,10,Hard,board_full,,,,
+land-202-two-move-126,Medium,Astra 6.2,Astra 6.3,46,17,Astra 6.2,majority,16,40,Astra 6.3,no_moves
+land-202-two-move-126,Medium,Astra 6.3,Astra 6.2,0,85,Astra 6.2,majority,61,10,Astra 6.3,majority
+land-202-two-move-127,Medium,Mythos 5.2,Luna 6,30,12,Mythos 5.2,no_moves,,,,
+land-202-two-move-127,Medium,Luna 6,Mythos 5.2,28,36,Mythos 5.2,board_full,,,,
+land-202-two-move-128,Medium,Sol 6.2,Terra 6.1,33,39,Terra 6.1,board_full,,,,
+land-202-two-move-128,Medium,Terra 6.1,Sol 6.2,34,39,Sol 6.2,board_full,,,,
+land-202-two-move-129,Medium,Neon 4,Fable 5.2,32,30,Neon 4,no_moves,,,,
+land-202-two-move-129,Medium,Fable 5.2,Neon 4,30,31,Neon 4,board_full,,,,
+land-202-two-move-130,Medium,Sonnet 5.5,Hard,35,31,Sonnet 5.5,board_full,,,,
+land-202-two-move-130,Medium,Hard,Sonnet 5.5,41,28,Hard,board_full,,,,
+land-202-two-move-131,Small,Astra 6.2,Luna 6,23,1,Astra 6.2,majority,,,,
+land-202-two-move-131,Small,Luna 6,Astra 6.2,0,22,Astra 6.2,majority,,,,
+land-202-two-move-132,Small,Astra 6.3,Terra 6.1,21,7,Astra 6.3,majority,21,7,Astra 6.3,majority
+land-202-two-move-132,Small,Terra 6.1,Astra 6.3,12,17,Astra 6.3,board_full,11,17,Astra 6.3,board_full
+land-202-two-move-133,Small,Mythos 5.2,Fable 5.2,16,7,Mythos 5.2,no_moves,,,,
+land-202-two-move-133,Small,Fable 5.2,Mythos 5.2,13,12,Fable 5.2,board_full,,,,
+land-202-two-move-134,Small,Sol 6.2,Hard,19,12,Sol 6.2,board_full,,,,
+land-202-two-move-134,Small,Hard,Sol 6.2,20,10,Hard,board_full,,,,
+land-202-two-move-135,Small,Neon 4,Sonnet 5.5,33,0,Neon 4,majority,,,,
+land-202-two-move-135,Small,Sonnet 5.5,Neon 4,7,20,Neon 4,majority,,,,
+land-202-two-move-136,Medium,Astra 6.2,Terra 6.1,44,21,Astra 6.2,majority,,,,
+land-202-two-move-136,Medium,Terra 6.1,Astra 6.2,16,45,Astra 6.2,majority,,,,
+land-202-two-move-137,Medium,Luna 6,Fable 5.2,52,18,Luna 6,majority,,,,
+land-202-two-move-137,Medium,Fable 5.2,Luna 6,38,35,Fable 5.2,board_full,,,,
+land-202-two-move-138,Medium,Astra 6.3,Hard,53,16,Astra 6.3,majority,53,16,Astra 6.3,majority
+land-202-two-move-138,Medium,Hard,Astra 6.3,11,61,Astra 6.3,majority,14,51,Astra 6.3,majority
+land-202-two-move-139,Medium,Mythos 5.2,Sonnet 5.5,35,25,Mythos 5.2,board_full,,,,
+land-202-two-move-139,Medium,Sonnet 5.5,Mythos 5.2,49,20,Sonnet 5.5,majority,,,,
+land-202-two-move-140,Medium,Sol 6.2,Neon 4,33,39,Neon 4,board_full,,,,
+land-202-two-move-140,Medium,Neon 4,Sol 6.2,41,34,Neon 4,board_full,,,,
+land-202-two-move-141,Small,Astra 6.2,Fable 5.2,21,8,Astra 6.2,majority,,,,
+land-202-two-move-141,Small,Fable 5.2,Astra 6.2,7,21,Astra 6.2,majority,,,,
+land-202-two-move-142,Small,Terra 6.1,Hard,12,16,Hard,board_full,,,,
+land-202-two-move-142,Small,Hard,Terra 6.1,16,11,Hard,board_full,,,,
+land-202-two-move-143,Small,Luna 6,Sonnet 5.5,13,16,Sonnet 5.5,board_full,,,,
+land-202-two-move-143,Small,Sonnet 5.5,Luna 6,16,14,Sonnet 5.5,board_full,,,,
+land-202-two-move-144,Small,Astra 6.3,Neon 4,20,2,Astra 6.3,majority,21,1,Astra 6.3,majority
+land-202-two-move-144,Small,Neon 4,Astra 6.3,5,22,Astra 6.3,majority,12,10,Neon 4,board_full
+land-202-two-move-145,Small,Mythos 5.2,Sol 6.2,18,11,Mythos 5.2,board_full,,,,
+land-202-two-move-145,Small,Sol 6.2,Mythos 5.2,8,19,Mythos 5.2,majority,,,,
+land-202-two-move-146,Medium,Astra 6.2,Hard,46,20,Astra 6.2,majority,,,,
+land-202-two-move-146,Medium,Hard,Astra 6.2,14,47,Astra 6.2,majority,,,,
+land-202-two-move-147,Medium,Fable 5.2,Sonnet 5.5,37,27,Fable 5.2,no_moves,,,,
+land-202-two-move-147,Medium,Sonnet 5.5,Fable 5.2,28,38,Fable 5.2,board_full,,,,
+land-202-two-move-148,Medium,Terra 6.1,Neon 4,35,36,Neon 4,board_full,,,,
+land-202-two-move-148,Medium,Neon 4,Terra 6.1,35,38,Terra 6.1,board_full,,,,
+land-202-two-move-149,Medium,Luna 6,Sol 6.2,28,42,Sol 6.2,board_full,,,,
+land-202-two-move-149,Medium,Sol 6.2,Luna 6,32,33,Luna 6,no_moves,,,,
+land-202-two-move-150,Medium,Astra 6.3,Mythos 5.2,46,19,Astra 6.3,majority,22,28,Mythos 5.2,no_moves
+land-202-two-move-150,Medium,Mythos 5.2,Astra 6.3,28,37,Astra 6.3,no_moves,21,45,Astra 6.3,majority
+land-202-two-move-151,Small,Astra 6.2,Sonnet 5.5,15,14,Astra 6.2,board_full,,,,
+land-202-two-move-151,Small,Sonnet 5.5,Astra 6.2,5,21,Astra 6.2,majority,,,,
+land-202-two-move-152,Small,Hard,Neon 4,12,16,Neon 4,board_full,,,,
+land-202-two-move-152,Small,Neon 4,Hard,11,15,Hard,board_full,,,,
+land-202-two-move-153,Small,Fable 5.2,Sol 6.2,19,10,Fable 5.2,board_full,,,,
+land-202-two-move-153,Small,Sol 6.2,Fable 5.2,14,15,Fable 5.2,board_full,,,,
+land-202-two-move-154,Small,Terra 6.1,Mythos 5.2,18,10,Terra 6.1,no_moves,,,,
+land-202-two-move-154,Small,Mythos 5.2,Terra 6.1,16,11,Mythos 5.2,no_moves,,,,
+land-202-two-move-155,Small,Luna 6,Astra 6.3,2,20,Astra 6.3,majority,0,21,Astra 6.3,majority
+land-202-two-move-155,Small,Astra 6.3,Luna 6,13,15,Luna 6,board_full,12,16,Luna 6,board_full
+land-202-two-move-156,Medium,Astra 6.2,Neon 4,46,0,Astra 6.2,majority,,,,
+land-202-two-move-156,Medium,Neon 4,Astra 6.2,9,52,Astra 6.2,majority,,,,
+land-202-two-move-157,Medium,Sonnet 5.5,Sol 6.2,36,36,Draw,board_full,,,,
+land-202-two-move-157,Medium,Sol 6.2,Sonnet 5.5,32,37,Sonnet 5.5,board_full,,,,
+land-202-two-move-158,Medium,Hard,Mythos 5.2,21,38,Mythos 5.2,no_moves,,,,
+land-202-two-move-158,Medium,Mythos 5.2,Hard,37,24,Mythos 5.2,board_full,,,,
+land-202-two-move-159,Medium,Fable 5.2,Astra 6.3,1,48,Astra 6.3,majority,1,51,Astra 6.3,majority
+land-202-two-move-159,Medium,Astra 6.3,Fable 5.2,48,4,Astra 6.3,majority,46,0,Astra 6.3,majority
+land-202-two-move-160,Medium,Terra 6.1,Luna 6,45,29,Terra 6.1,majority,,,,
+land-202-two-move-160,Medium,Luna 6,Terra 6.1,39,38,Luna 6,board_full,,,,
+land-202-two-move-161,Small,Astra 6.2,Sol 6.2,20,7,Astra 6.2,majority,,,,
+land-202-two-move-161,Small,Sol 6.2,Astra 6.2,4,28,Astra 6.2,majority,,,,
+land-202-two-move-162,Small,Neon 4,Mythos 5.2,17,11,Neon 4,board_full,,,,
+land-202-two-move-162,Small,Mythos 5.2,Neon 4,15,10,Mythos 5.2,board_full,,,,
+land-202-two-move-163,Small,Sonnet 5.5,Astra 6.3,1,27,Astra 6.3,majority,9,23,Astra 6.3,majority
+land-202-two-move-163,Small,Astra 6.3,Sonnet 5.5,21,0,Astra 6.3,majority,21,0,Astra 6.3,majority
+land-202-two-move-164,Small,Hard,Luna 6,20,5,Hard,majority,,,,
+land-202-two-move-164,Small,Luna 6,Hard,9,18,Hard,board_full,,,,
+land-202-two-move-165,Small,Fable 5.2,Terra 6.1,5,20,Terra 6.1,majority,,,,
+land-202-two-move-165,Small,Terra 6.1,Fable 5.2,15,13,Terra 6.1,board_full,,,,
+land-202-two-move-166,Medium,Astra 6.2,Mythos 5.2,9,5,Astra 6.2,turn_cap,,,,
+land-202-two-move-166,Medium,Mythos 5.2,Astra 6.2,9,48,Astra 6.2,majority,,,,
+land-202-two-move-167,Medium,Sol 6.2,Astra 6.3,14,54,Astra 6.3,majority,10,49,Astra 6.3,majority
+land-202-two-move-167,Medium,Astra 6.3,Sol 6.2,46,23,Astra 6.3,majority,46,23,Astra 6.3,majority
+land-202-two-move-168,Medium,Neon 4,Luna 6,41,28,Neon 4,board_full,,,,
+land-202-two-move-168,Medium,Luna 6,Neon 4,29,45,Neon 4,majority,,,,
+land-202-two-move-169,Medium,Sonnet 5.5,Terra 6.1,34,33,Sonnet 5.5,board_full,,,,
+land-202-two-move-169,Medium,Terra 6.1,Sonnet 5.5,42,34,Terra 6.1,board_full,,,,
+land-202-two-move-170,Medium,Hard,Fable 5.2,22,34,Fable 5.2,board_full,,,,
+land-202-two-move-170,Medium,Fable 5.2,Hard,28,43,Hard,board_full,,,,
+land-202-two-move-171,Small,Astra 6.2,Astra 6.3,38,0,Astra 6.2,majority,13,13,Draw,board_full
+land-202-two-move-171,Small,Astra 6.3,Astra 6.2,5,22,Astra 6.2,majority,2,22,Astra 6.2,majority
+land-202-two-move-172,Small,Mythos 5.2,Luna 6,26,3,Mythos 5.2,majority,,,,
+land-202-two-move-172,Small,Luna 6,Mythos 5.2,7,18,Mythos 5.2,no_moves,,,,
+land-202-two-move-173,Small,Sol 6.2,Terra 6.1,9,19,Terra 6.1,majority,,,,
+land-202-two-move-173,Small,Terra 6.1,Sol 6.2,15,13,Terra 6.1,board_full,,,,
+land-202-two-move-174,Small,Neon 4,Fable 5.2,6,16,Fable 5.2,no_moves,,,,
+land-202-two-move-174,Small,Fable 5.2,Neon 4,11,9,Fable 5.2,board_full,,,,
+land-202-two-move-175,Small,Sonnet 5.5,Hard,13,15,Hard,board_full,,,,
+land-202-two-move-175,Small,Hard,Sonnet 5.5,21,5,Hard,majority,,,,
+land-202-two-move-176,Medium,Astra 6.2,Luna 6,87,0,Astra 6.2,majority,,,,
+land-202-two-move-176,Medium,Luna 6,Astra 6.2,0,50,Astra 6.2,majority,,,,
+land-202-two-move-177,Medium,Astra 6.3,Terra 6.1,47,19,Astra 6.3,majority,47,20,Astra 6.3,majority
+land-202-two-move-177,Medium,Terra 6.1,Astra 6.3,16,48,Astra 6.3,majority,5,56,Astra 6.3,majority
+land-202-two-move-178,Medium,Mythos 5.2,Fable 5.2,27,16,Mythos 5.2,board_full,,,,
+land-202-two-move-178,Medium,Fable 5.2,Mythos 5.2,10,26,Mythos 5.2,no_moves,,,,
+land-202-two-move-179,Medium,Sol 6.2,Hard,39,32,Sol 6.2,board_full,,,,
+land-202-two-move-179,Medium,Hard,Sol 6.2,30,35,Sol 6.2,board_full,,,,
+land-202-two-move-180,Medium,Neon 4,Sonnet 5.5,40,31,Neon 4,board_full,,,,
+land-202-two-move-180,Medium,Sonnet 5.5,Neon 4,33,34,Neon 4,board_full,,,,
+land-202-two-move-181,Small,Astra 6.2,Terra 6.1,23,0,Astra 6.2,majority,,,,
+land-202-two-move-181,Small,Terra 6.1,Astra 6.2,11,21,Astra 6.2,majority,,,,
+land-202-two-move-182,Small,Luna 6,Fable 5.2,9,15,Fable 5.2,board_full,,,,
+land-202-two-move-182,Small,Fable 5.2,Luna 6,24,0,Fable 5.2,majority,,,,
+land-202-two-move-183,Small,Astra 6.3,Hard,12,14,Hard,board_full,12,12,Draw,no_moves
+land-202-two-move-183,Small,Hard,Astra 6.3,13,12,Hard,board_full,13,15,Astra 6.3,no_moves
+land-202-two-move-184,Small,Mythos 5.2,Sonnet 5.5,13,15,Sonnet 5.5,board_full,,,,
+land-202-two-move-184,Small,Sonnet 5.5,Mythos 5.2,2,21,Mythos 5.2,majority,,,,
+land-202-two-move-185,Small,Sol 6.2,Neon 4,9,17,Neon 4,board_full,,,,
+land-202-two-move-185,Small,Neon 4,Sol 6.2,19,4,Neon 4,majority,,,,
+land-202-two-move-186,Medium,Astra 6.2,Fable 5.2,50,2,Astra 6.2,majority,,,,
+land-202-two-move-186,Medium,Fable 5.2,Astra 6.2,5,56,Astra 6.2,majority,,,,
+land-202-two-move-187,Medium,Terra 6.1,Hard,40,35,Terra 6.1,board_full,,,,
+land-202-two-move-187,Medium,Hard,Terra 6.1,39,36,Hard,board_full,,,,
+land-202-two-move-188,Medium,Luna 6,Sonnet 5.5,29,42,Sonnet 5.5,board_full,,,,
+land-202-two-move-188,Medium,Sonnet 5.5,Luna 6,23,37,Luna 6,no_moves,,,,
+land-202-two-move-189,Medium,Astra 6.3,Neon 4,48,1,Astra 6.3,majority,46,16,Astra 6.3,majority
+land-202-two-move-189,Medium,Neon 4,Astra 6.3,0,50,Astra 6.3,majority,0,51,Astra 6.3,majority
+land-202-two-move-190,Medium,Mythos 5.2,Sol 6.2,31,36,Sol 6.2,board_full,,,,
+land-202-two-move-190,Medium,Sol 6.2,Mythos 5.2,32,32,Draw,board_full,,,,
+land-202-two-move-191,Small,Astra 6.2,Hard,18,12,Astra 6.2,board_full,,,,
+land-202-two-move-191,Small,Hard,Astra 6.2,14,15,Astra 6.2,board_full,,,,
+land-202-two-move-192,Small,Fable 5.2,Sonnet 5.5,14,14,Draw,board_full,,,,
+land-202-two-move-192,Small,Sonnet 5.5,Fable 5.2,19,9,Sonnet 5.5,board_full,,,,
+land-202-two-move-193,Small,Terra 6.1,Neon 4,10,18,Neon 4,no_moves,,,,
+land-202-two-move-193,Small,Neon 4,Terra 6.1,15,14,Neon 4,board_full,,,,
+land-202-two-move-194,Small,Luna 6,Sol 6.2,8,20,Sol 6.2,majority,,,,
+land-202-two-move-194,Small,Sol 6.2,Luna 6,19,5,Sol 6.2,majority,,,,
+land-202-two-move-195,Small,Astra 6.3,Mythos 5.2,22,2,Astra 6.3,majority,26,4,Astra 6.3,majority
+land-202-two-move-195,Small,Mythos 5.2,Astra 6.3,0,19,Astra 6.3,majority,10,18,Astra 6.3,board_full
+land-202-two-move-196,Medium,Astra 6.2,Sonnet 5.5,58,5,Astra 6.2,majority,,,,
+land-202-two-move-196,Medium,Sonnet 5.5,Astra 6.2,26,46,Astra 6.2,majority,,,,
+land-202-two-move-197,Medium,Hard,Neon 4,35,39,Neon 4,board_full,,,,
+land-202-two-move-197,Medium,Neon 4,Hard,35,36,Hard,board_full,,,,
+land-202-two-move-198,Medium,Fable 5.2,Sol 6.2,29,43,Sol 6.2,board_full,,,,
+land-202-two-move-198,Medium,Sol 6.2,Fable 5.2,32,30,Sol 6.2,board_full,,,,
+land-202-two-move-199,Medium,Terra 6.1,Mythos 5.2,27,39,Mythos 5.2,board_full,,,,
+land-202-two-move-199,Medium,Mythos 5.2,Terra 6.1,44,24,Mythos 5.2,majority,,,,
+land-202-two-move-200,Medium,Luna 6,Astra 6.3,0,53,Astra 6.3,majority,0,53,Astra 6.3,majority
+land-202-two-move-200,Medium,Astra 6.3,Luna 6,47,0,Astra 6.3,majority,47,0,Astra 6.3,majority
+land-202-two-move-201,Small,Astra 6.2,Neon 4,16,8,Astra 6.2,board_full,,,,
+land-202-two-move-201,Small,Neon 4,Astra 6.2,16,15,Neon 4,board_full,,,,
+land-202-two-move-202,Small,Sonnet 5.5,Sol 6.2,16,10,Sonnet 5.5,board_full,,,,
+land-202-two-move-202,Small,Sol 6.2,Sonnet 5.5,11,18,Sonnet 5.5,board_full,,,,
+land-202-two-move-203,Small,Hard,Mythos 5.2,6,15,Mythos 5.2,no_moves,,,,
+land-202-two-move-203,Small,Mythos 5.2,Hard,14,7,Mythos 5.2,board_full,,,,
+land-202-two-move-204,Small,Fable 5.2,Astra 6.3,11,17,Astra 6.3,board_full,8,20,Astra 6.3,majority
+land-202-two-move-204,Small,Astra 6.3,Fable 5.2,21,0,Astra 6.3,majority,21,0,Astra 6.3,majority
+land-202-two-move-205,Small,Terra 6.1,Luna 6,17,13,Terra 6.1,board_full,,,,
+land-202-two-move-205,Small,Luna 6,Terra 6.1,10,16,Terra 6.1,board_full,,,,
+land-202-two-move-206,Medium,Astra 6.2,Sol 6.2,48,21,Astra 6.2,majority,,,,
+land-202-two-move-206,Medium,Sol 6.2,Astra 6.2,18,47,Astra 6.2,majority,,,,
+land-202-two-move-207,Medium,Neon 4,Mythos 5.2,44,26,Neon 4,board_full,,,,
+land-202-two-move-207,Medium,Mythos 5.2,Neon 4,33,32,Mythos 5.2,no_moves,,,,
+land-202-two-move-208,Medium,Sonnet 5.5,Astra 6.3,14,48,Astra 6.3,majority,14,48,Astra 6.3,majority
+land-202-two-move-208,Medium,Astra 6.3,Sonnet 5.5,51,0,Astra 6.3,majority,51,0,Astra 6.3,majority
+land-202-two-move-209,Medium,Hard,Luna 6,36,33,Hard,no_moves,,,,
+land-202-two-move-209,Medium,Luna 6,Hard,37,34,Luna 6,no_moves,,,,
+land-202-two-move-210,Medium,Fable 5.2,Terra 6.1,36,32,Fable 5.2,board_full,,,,
+land-202-two-move-210,Medium,Terra 6.1,Fable 5.2,34,37,Fable 5.2,board_full,,,,
+land-202-two-move-211,Small,Astra 6.2,Mythos 5.2,21,0,Astra 6.2,majority,,,,
+land-202-two-move-211,Small,Mythos 5.2,Astra 6.2,12,13,Astra 6.2,board_full,,,,
+land-202-two-move-212,Small,Sol 6.2,Astra 6.3,18,13,Sol 6.2,board_full,18,13,Sol 6.2,board_full
+land-202-two-move-212,Small,Astra 6.3,Sol 6.2,25,2,Astra 6.3,majority,25,2,Astra 6.3,majority
+land-202-two-move-213,Small,Neon 4,Luna 6,14,13,Neon 4,board_full,,,,
+land-202-two-move-213,Small,Luna 6,Neon 4,15,9,Luna 6,no_moves,,,,
+land-202-two-move-214,Small,Sonnet 5.5,Terra 6.1,12,14,Terra 6.1,board_full,,,,
+land-202-two-move-214,Small,Terra 6.1,Sonnet 5.5,15,13,Terra 6.1,board_full,,,,
+land-202-two-move-215,Small,Hard,Fable 5.2,8,18,Fable 5.2,board_full,,,,
+land-202-two-move-215,Small,Fable 5.2,Hard,7,12,Hard,no_moves,,,,
+land-202-two-move-216,Medium,Astra 6.2,Astra 6.3,19,48,Astra 6.3,majority,37,36,Astra 6.2,board_full
+land-202-two-move-216,Medium,Astra 6.3,Astra 6.2,46,20,Astra 6.3,majority,51,8,Astra 6.3,majority
+land-202-two-move-217,Medium,Mythos 5.2,Luna 6,37,31,Mythos 5.2,board_full,,,,
+land-202-two-move-217,Medium,Luna 6,Mythos 5.2,14,32,Mythos 5.2,no_moves,,,,
+land-202-two-move-218,Medium,Sol 6.2,Terra 6.1,36,35,Sol 6.2,board_full,,,,
+land-202-two-move-218,Medium,Terra 6.1,Sol 6.2,40,37,Terra 6.1,board_full,,,,
+land-202-two-move-219,Medium,Neon 4,Fable 5.2,44,25,Neon 4,majority,,,,
+land-202-two-move-219,Medium,Fable 5.2,Neon 4,24,19,Fable 5.2,no_moves,,,,
+land-202-two-move-220,Medium,Sonnet 5.5,Hard,38,32,Sonnet 5.5,board_full,,,,
+land-202-two-move-220,Medium,Hard,Sonnet 5.5,44,26,Hard,board_full,,,,
+land-202-two-move-221,Small,Astra 6.2,Luna 6,20,0,Astra 6.2,majority,,,,
+land-202-two-move-221,Small,Luna 6,Astra 6.2,0,21,Astra 6.2,majority,,,,
+land-202-two-move-222,Small,Astra 6.3,Terra 6.1,20,6,Astra 6.3,majority,20,6,Astra 6.3,majority
+land-202-two-move-222,Small,Terra 6.1,Astra 6.3,10,20,Astra 6.3,majority,10,20,Astra 6.3,majority
+land-202-two-move-223,Small,Mythos 5.2,Fable 5.2,7,18,Fable 5.2,board_full,,,,
+land-202-two-move-223,Small,Fable 5.2,Mythos 5.2,17,12,Fable 5.2,board_full,,,,
+land-202-two-move-224,Small,Sol 6.2,Hard,14,14,Draw,board_full,,,,
+land-202-two-move-224,Small,Hard,Sol 6.2,17,10,Hard,no_moves,,,,
+land-202-two-move-225,Small,Neon 4,Sonnet 5.5,14,15,Sonnet 5.5,board_full,,,,
+land-202-two-move-225,Small,Sonnet 5.5,Neon 4,16,11,Sonnet 5.5,board_full,,,,
+land-202-two-move-226,Medium,Astra 6.2,Terra 6.1,49,0,Astra 6.2,majority,,,,
+land-202-two-move-226,Medium,Terra 6.1,Astra 6.2,19,48,Astra 6.2,majority,,,,
+land-202-two-move-227,Medium,Luna 6,Fable 5.2,20,28,Fable 5.2,no_moves,,,,
+land-202-two-move-227,Medium,Fable 5.2,Luna 6,41,28,Fable 5.2,board_full,,,,
+land-202-two-move-228,Medium,Astra 6.3,Hard,49,17,Astra 6.3,majority,49,17,Astra 6.3,majority
+land-202-two-move-228,Medium,Hard,Astra 6.3,15,46,Astra 6.3,majority,15,46,Astra 6.3,majority
+land-202-two-move-229,Medium,Mythos 5.2,Sonnet 5.5,41,15,Mythos 5.2,no_moves,,,,
+land-202-two-move-229,Medium,Sonnet 5.5,Mythos 5.2,26,37,Mythos 5.2,no_moves,,,,
+land-202-two-move-230,Medium,Sol 6.2,Neon 4,35,36,Neon 4,no_moves,,,,
+land-202-two-move-230,Medium,Neon 4,Sol 6.2,39,32,Neon 4,board_full,,,,
+land-202-two-move-231,Small,Astra 6.2,Fable 5.2,20,0,Astra 6.2,majority,,,,
+land-202-two-move-231,Small,Fable 5.2,Astra 6.2,7,21,Astra 6.2,majority,,,,
+land-202-two-move-232,Small,Terra 6.1,Hard,9,21,Hard,majority,,,,
+land-202-two-move-232,Small,Hard,Terra 6.1,12,15,Terra 6.1,board_full,,,,
+land-202-two-move-233,Small,Luna 6,Sonnet 5.5,6,21,Sonnet 5.5,majority,,,,
+land-202-two-move-233,Small,Sonnet 5.5,Luna 6,16,11,Sonnet 5.5,board_full,,,,
+land-202-two-move-234,Small,Astra 6.3,Neon 4,8,18,Neon 4,no_moves,12,16,Neon 4,board_full
+land-202-two-move-234,Small,Neon 4,Astra 6.3,12,19,Astra 6.3,board_full,12,19,Astra 6.3,board_full
+land-202-two-move-235,Small,Mythos 5.2,Sol 6.2,1,24,Sol 6.2,majority,,,,
+land-202-two-move-235,Small,Sol 6.2,Mythos 5.2,13,15,Mythos 5.2,board_full,,,,
+land-202-two-move-236,Medium,Astra 6.2,Hard,48,16,Astra 6.2,majority,,,,
+land-202-two-move-236,Medium,Hard,Astra 6.2,0,46,Astra 6.2,majority,,,,
+land-202-two-move-237,Medium,Fable 5.2,Sonnet 5.5,35,31,Fable 5.2,board_full,,,,
+land-202-two-move-237,Medium,Sonnet 5.5,Fable 5.2,40,32,Sonnet 5.5,board_full,,,,
+land-202-two-move-238,Medium,Terra 6.1,Neon 4,39,36,Terra 6.1,board_full,,,,
+land-202-two-move-238,Medium,Neon 4,Terra 6.1,37,36,Neon 4,board_full,,,,
+land-202-two-move-239,Medium,Luna 6,Sol 6.2,37,34,Luna 6,no_moves,,,,
+land-202-two-move-239,Medium,Sol 6.2,Luna 6,36,37,Luna 6,board_full,,,,
+land-202-two-move-240,Medium,Astra 6.3,Mythos 5.2,50,14,Astra 6.3,majority,52,14,Astra 6.3,majority
+land-202-two-move-240,Medium,Mythos 5.2,Astra 6.3,13,48,Astra 6.3,majority,10,48,Astra 6.3,majority
+land-202-two-move-241,Small,Astra 6.2,Sonnet 5.5,22,0,Astra 6.2,majority,,,,
+land-202-two-move-241,Small,Sonnet 5.5,Astra 6.2,10,19,Astra 6.2,board_full,,,,
+land-202-two-move-242,Small,Hard,Neon 4,17,12,Hard,board_full,,,,
+land-202-two-move-242,Small,Neon 4,Hard,21,9,Neon 4,majority,,,,
+land-202-two-move-243,Small,Fable 5.2,Sol 6.2,16,14,Fable 5.2,board_full,,,,
+land-202-two-move-243,Small,Sol 6.2,Fable 5.2,12,18,Fable 5.2,board_full,,,,
+land-202-two-move-244,Small,Terra 6.1,Mythos 5.2,15,14,Terra 6.1,board_full,,,,
+land-202-two-move-244,Small,Mythos 5.2,Terra 6.1,20,8,Mythos 5.2,majority,,,,
+land-202-two-move-245,Small,Luna 6,Astra 6.3,2,21,Astra 6.3,majority,2,21,Astra 6.3,majority
+land-202-two-move-245,Small,Astra 6.3,Luna 6,20,1,Astra 6.3,majority,20,5,Astra 6.3,majority
+land-202-two-move-246,Medium,Astra 6.2,Neon 4,51,20,Astra 6.2,majority,,,,
+land-202-two-move-246,Medium,Neon 4,Astra 6.2,18,52,Astra 6.2,majority,,,,
+land-202-two-move-247,Medium,Sonnet 5.5,Sol 6.2,35,37,Sol 6.2,board_full,,,,
+land-202-two-move-247,Medium,Sol 6.2,Sonnet 5.5,32,36,Sonnet 5.5,board_full,,,,
+land-202-two-move-248,Medium,Hard,Mythos 5.2,25,30,Mythos 5.2,no_moves,,,,
+land-202-two-move-248,Medium,Mythos 5.2,Hard,32,20,Mythos 5.2,no_moves,,,,
+land-202-two-move-249,Medium,Fable 5.2,Astra 6.3,4,47,Astra 6.3,majority,5,50,Astra 6.3,majority
+land-202-two-move-249,Medium,Astra 6.3,Fable 5.2,48,0,Astra 6.3,majority,48,5,Astra 6.3,majority
+land-202-two-move-250,Medium,Terra 6.1,Luna 6,41,31,Terra 6.1,board_full,,,,
+land-202-two-move-250,Medium,Luna 6,Terra 6.1,30,43,Terra 6.1,board_full,,,,
+land-202-two-move-251,Small,Astra 6.2,Sol 6.2,21,0,Astra 6.2,majority,,,,
+land-202-two-move-251,Small,Sol 6.2,Astra 6.2,9,20,Astra 6.2,board_full,,,,
+land-202-two-move-252,Small,Neon 4,Mythos 5.2,13,13,Draw,no_moves,,,,
+land-202-two-move-252,Small,Mythos 5.2,Neon 4,8,16,Neon 4,board_full,,,,
+land-202-two-move-253,Small,Sonnet 5.5,Astra 6.3,1,23,Astra 6.3,majority,8,20,Astra 6.3,majority
+land-202-two-move-253,Small,Astra 6.3,Sonnet 5.5,22,0,Astra 6.3,majority,22,0,Astra 6.3,majority
+land-202-two-move-254,Small,Hard,Luna 6,15,14,Hard,board_full,,,,
+land-202-two-move-254,Small,Luna 6,Hard,8,22,Hard,majority,,,,
+land-202-two-move-255,Small,Fable 5.2,Terra 6.1,19,8,Fable 5.2,majority,,,,
+land-202-two-move-255,Small,Terra 6.1,Fable 5.2,15,14,Terra 6.1,board_full,,,,
+land-202-two-move-256,Medium,Astra 6.2,Mythos 5.2,48,10,Astra 6.2,majority,,,,
+land-202-two-move-256,Medium,Mythos 5.2,Astra 6.2,1,0,Mythos 5.2,turn_cap,,,,
+land-202-two-move-257,Medium,Sol 6.2,Astra 6.3,0,83,Astra 6.3,majority,14,47,Astra 6.3,majority
+land-202-two-move-257,Medium,Astra 6.3,Sol 6.2,57,17,Astra 6.3,majority,57,17,Astra 6.3,majority
+land-202-two-move-258,Medium,Neon 4,Luna 6,35,33,Neon 4,board_full,,,,
+land-202-two-move-258,Medium,Luna 6,Neon 4,32,41,Neon 4,board_full,,,,
+land-202-two-move-259,Medium,Sonnet 5.5,Terra 6.1,38,34,Sonnet 5.5,board_full,,,,
+land-202-two-move-259,Medium,Terra 6.1,Sonnet 5.5,35,37,Sonnet 5.5,board_full,,,,
+land-202-two-move-260,Medium,Hard,Fable 5.2,34,34,Draw,no_moves,,,,
+land-202-two-move-260,Medium,Fable 5.2,Hard,36,33,Fable 5.2,board_full,,,,
+land-202-two-move-261,Small,Astra 6.2,Astra 6.3,2,20,Astra 6.3,majority,11,8,Astra 6.2,no_moves
+land-202-two-move-261,Small,Astra 6.3,Astra 6.2,15,5,Astra 6.3,board_full,15,10,Astra 6.3,board_full
+land-202-two-move-262,Small,Mythos 5.2,Luna 6,13,5,Mythos 5.2,no_moves,,,,
+land-202-two-move-262,Small,Luna 6,Mythos 5.2,7,13,Mythos 5.2,no_moves,,,,
+land-202-two-move-263,Small,Sol 6.2,Terra 6.1,16,13,Sol 6.2,board_full,,,,
+land-202-two-move-263,Small,Terra 6.1,Sol 6.2,9,19,Sol 6.2,majority,,,,
+land-202-two-move-264,Small,Neon 4,Fable 5.2,1,18,Fable 5.2,majority,,,,
+land-202-two-move-264,Small,Fable 5.2,Neon 4,5,19,Neon 4,majority,,,,
+land-202-two-move-265,Small,Sonnet 5.5,Hard,19,7,Sonnet 5.5,majority,,,,
+land-202-two-move-265,Small,Hard,Sonnet 5.5,21,4,Hard,majority,,,,
+land-202-two-move-266,Medium,Astra 6.2,Luna 6,51,6,Astra 6.2,majority,,,,
+land-202-two-move-266,Medium,Luna 6,Astra 6.2,10,50,Astra 6.2,majority,,,,
+land-202-two-move-267,Medium,Astra 6.3,Terra 6.1,51,0,Astra 6.3,majority,51,0,Astra 6.3,majority
+land-202-two-move-267,Medium,Terra 6.1,Astra 6.3,0,54,Astra 6.3,majority,0,54,Astra 6.3,majority
+land-202-two-move-268,Medium,Mythos 5.2,Fable 5.2,30,20,Mythos 5.2,no_moves,,,,
+land-202-two-move-268,Medium,Fable 5.2,Mythos 5.2,7,48,Mythos 5.2,majority,,,,
+land-202-two-move-269,Medium,Sol 6.2,Hard,34,38,Hard,board_full,,,,
+land-202-two-move-269,Medium,Hard,Sol 6.2,40,34,Hard,board_full,,,,
+land-202-two-move-270,Medium,Neon 4,Sonnet 5.5,46,21,Neon 4,majority,,,,
+land-202-two-move-270,Medium,Sonnet 5.5,Neon 4,24,46,Neon 4,majority,,,,
+land-202-two-move-271,Small,Astra 6.2,Terra 6.1,14,17,Terra 6.1,board_full,,,,
+land-202-two-move-271,Small,Terra 6.1,Astra 6.2,10,20,Astra 6.2,majority,,,,
+land-202-two-move-272,Small,Luna 6,Fable 5.2,0,26,Fable 5.2,majority,,,,
+land-202-two-move-272,Small,Fable 5.2,Luna 6,16,11,Fable 5.2,board_full,,,,
+land-202-two-move-273,Small,Astra 6.3,Hard,21,1,Astra 6.3,majority,21,1,Astra 6.3,majority
+land-202-two-move-273,Small,Hard,Astra 6.3,8,19,Astra 6.3,board_full,8,19,Astra 6.3,board_full
+land-202-two-move-274,Small,Mythos 5.2,Sonnet 5.5,19,7,Mythos 5.2,no_moves,,,,
+land-202-two-move-274,Small,Sonnet 5.5,Mythos 5.2,15,9,Sonnet 5.5,board_full,,,,
+land-202-two-move-275,Small,Sol 6.2,Neon 4,12,16,Neon 4,board_full,,,,
+land-202-two-move-275,Small,Neon 4,Sol 6.2,11,13,Sol 6.2,board_full,,,,
+land-202-two-move-276,Medium,Astra 6.2,Fable 5.2,45,19,Astra 6.2,majority,,,,
+land-202-two-move-276,Medium,Fable 5.2,Astra 6.2,7,46,Astra 6.2,majority,,,,
+land-202-two-move-277,Medium,Terra 6.1,Hard,31,39,Hard,board_full,,,,
+land-202-two-move-277,Medium,Hard,Terra 6.1,37,34,Hard,board_full,,,,
+land-202-two-move-278,Medium,Luna 6,Sonnet 5.5,38,35,Luna 6,board_full,,,,
+land-202-two-move-278,Medium,Sonnet 5.5,Luna 6,37,31,Sonnet 5.5,no_moves,,,,
+land-202-two-move-279,Medium,Astra 6.3,Neon 4,46,0,Astra 6.3,majority,48,0,Astra 6.3,majority
+land-202-two-move-279,Medium,Neon 4,Astra 6.3,20,50,Astra 6.3,majority,16,47,Astra 6.3,majority
+land-202-two-move-280,Medium,Mythos 5.2,Sol 6.2,53,21,Mythos 5.2,majority,,,,
+land-202-two-move-280,Medium,Sol 6.2,Mythos 5.2,28,40,Mythos 5.2,board_full,,,,
+land-202-two-move-281,Small,Astra 6.2,Hard,15,13,Astra 6.2,board_full,,,,
+land-202-two-move-281,Small,Hard,Astra 6.2,17,4,Hard,board_full,,,,
+land-202-two-move-282,Small,Fable 5.2,Sonnet 5.5,12,12,Draw,board_full,,,,
+land-202-two-move-282,Small,Sonnet 5.5,Fable 5.2,10,15,Fable 5.2,board_full,,,,
+land-202-two-move-283,Small,Terra 6.1,Neon 4,11,18,Neon 4,board_full,,,,
+land-202-two-move-283,Small,Neon 4,Terra 6.1,12,15,Terra 6.1,board_full,,,,
+land-202-two-move-284,Small,Luna 6,Sol 6.2,11,15,Sol 6.2,no_moves,,,,
+land-202-two-move-284,Small,Sol 6.2,Luna 6,10,19,Luna 6,board_full,,,,
+land-202-two-move-285,Small,Astra 6.3,Mythos 5.2,34,0,Astra 6.3,majority,21,0,Astra 6.3,majority
+land-202-two-move-285,Small,Mythos 5.2,Astra 6.3,0,20,Astra 6.3,majority,0,20,Astra 6.3,majority
+land-202-two-move-286,Medium,Astra 6.2,Sonnet 5.5,46,8,Astra 6.2,majority,,,,
+land-202-two-move-286,Medium,Sonnet 5.5,Astra 6.2,0,48,Astra 6.2,majority,,,,
+land-202-two-move-287,Medium,Hard,Neon 4,39,33,Hard,board_full,,,,
+land-202-two-move-287,Medium,Neon 4,Hard,37,33,Neon 4,board_full,,,,
+land-202-two-move-288,Medium,Fable 5.2,Sol 6.2,34,37,Sol 6.2,board_full,,,,
+land-202-two-move-288,Medium,Sol 6.2,Fable 5.2,32,39,Fable 5.2,board_full,,,,
+land-202-two-move-289,Medium,Terra 6.1,Mythos 5.2,24,43,Mythos 5.2,board_full,,,,
+land-202-two-move-289,Medium,Mythos 5.2,Terra 6.1,34,34,Draw,no_moves,,,,
+land-202-two-move-290,Medium,Luna 6,Astra 6.3,0,58,Astra 6.3,majority,0,58,Astra 6.3,majority
+land-202-two-move-290,Medium,Astra 6.3,Luna 6,46,2,Astra 6.3,majority,46,2,Astra 6.3,majority
+land-202-two-move-291,Small,Astra 6.2,Neon 4,22,4,Astra 6.2,majority,,,,
+land-202-two-move-291,Small,Neon 4,Astra 6.2,16,6,Neon 4,no_moves,,,,
+land-202-two-move-292,Small,Sonnet 5.5,Sol 6.2,2,19,Sol 6.2,majority,,,,
+land-202-two-move-292,Small,Sol 6.2,Sonnet 5.5,20,4,Sol 6.2,majority,,,,
+land-202-two-move-293,Small,Hard,Mythos 5.2,16,11,Hard,board_full,,,,
+land-202-two-move-293,Small,Mythos 5.2,Hard,20,8,Mythos 5.2,no_moves,,,,
+land-202-two-move-294,Small,Fable 5.2,Astra 6.3,12,14,Astra 6.3,board_full,12,14,Astra 6.3,board_full
+land-202-two-move-294,Small,Astra 6.3,Fable 5.2,25,0,Astra 6.3,majority,25,0,Astra 6.3,majority
+land-202-two-move-295,Small,Terra 6.1,Luna 6,20,7,Terra 6.1,majority,,,,
+land-202-two-move-295,Small,Luna 6,Terra 6.1,14,17,Terra 6.1,board_full,,,,
+land-202-two-move-296,Medium,Astra 6.2,Sol 6.2,41,29,Astra 6.2,board_full,,,,
+land-202-two-move-296,Medium,Sol 6.2,Astra 6.2,1,45,Astra 6.2,majority,,,,
+land-202-two-move-297,Medium,Neon 4,Mythos 5.2,19,37,Mythos 5.2,no_moves,,,,
+land-202-two-move-297,Medium,Mythos 5.2,Neon 4,40,19,Mythos 5.2,no_moves,,,,
+land-202-two-move-298,Medium,Sonnet 5.5,Astra 6.3,20,48,Astra 6.3,majority,20,48,Astra 6.3,majority
+land-202-two-move-298,Medium,Astra 6.3,Sonnet 5.5,51,8,Astra 6.3,majority,50,0,Astra 6.3,majority
+land-202-two-move-299,Medium,Hard,Luna 6,36,35,Hard,board_full,,,,
+land-202-two-move-299,Medium,Luna 6,Hard,30,38,Hard,no_moves,,,,
+land-202-two-move-300,Medium,Fable 5.2,Terra 6.1,34,35,Terra 6.1,board_full,,,,
+land-202-two-move-300,Medium,Terra 6.1,Fable 5.2,37,34,Terra 6.1,board_full,,,,
+land-202-two-move-301,Small,Astra 6.2,Mythos 5.2,20,1,Astra 6.2,majority,,,,
+land-202-two-move-301,Small,Mythos 5.2,Astra 6.2,8,22,Astra 6.2,majority,,,,
+land-202-two-move-302,Small,Sol 6.2,Astra 6.3,8,23,Astra 6.3,majority,8,20,Astra 6.3,board_full
+land-202-two-move-302,Small,Astra 6.3,Sol 6.2,24,5,Astra 6.3,majority,24,5,Astra 6.3,majority
+land-202-two-move-303,Small,Neon 4,Luna 6,21,9,Neon 4,majority,,,,
+land-202-two-move-303,Small,Luna 6,Neon 4,10,17,Neon 4,board_full,,,,
+land-202-two-move-304,Small,Sonnet 5.5,Terra 6.1,11,19,Terra 6.1,board_full,,,,
+land-202-two-move-304,Small,Terra 6.1,Sonnet 5.5,11,18,Sonnet 5.5,board_full,,,,
+land-202-two-move-305,Small,Hard,Fable 5.2,9,10,Fable 5.2,board_full,,,,
+land-202-two-move-305,Small,Fable 5.2,Hard,17,7,Fable 5.2,no_moves,,,,
+land-202-two-move-306,Medium,Astra 6.2,Astra 6.3,4,58,Astra 6.3,majority,14,47,Astra 6.3,majority
+land-202-two-move-306,Medium,Astra 6.3,Astra 6.2,46,27,Astra 6.3,majority,51,16,Astra 6.3,majority
+land-202-two-move-307,Medium,Mythos 5.2,Luna 6,33,19,Mythos 5.2,board_full,,,,
+land-202-two-move-307,Medium,Luna 6,Mythos 5.2,21,32,Mythos 5.2,no_moves,,,,
+land-202-two-move-308,Medium,Sol 6.2,Terra 6.1,41,32,Sol 6.2,board_full,,,,
+land-202-two-move-308,Medium,Terra 6.1,Sol 6.2,37,35,Terra 6.1,board_full,,,,
+land-202-two-move-309,Medium,Neon 4,Fable 5.2,27,32,Fable 5.2,board_full,,,,
+land-202-two-move-309,Medium,Fable 5.2,Neon 4,36,38,Neon 4,board_full,,,,
+land-202-two-move-310,Medium,Sonnet 5.5,Hard,33,39,Hard,board_full,,,,
+land-202-two-move-310,Medium,Hard,Sonnet 5.5,39,31,Hard,board_full,,,,
+land-202-two-move-311,Small,Astra 6.2,Luna 6,9,19,Luna 6,board_full,,,,
+land-202-two-move-311,Small,Luna 6,Astra 6.2,3,21,Astra 6.2,majority,,,,
+land-202-two-move-312,Small,Astra 6.3,Terra 6.1,21,0,Astra 6.3,majority,19,8,Astra 6.3,majority
+land-202-two-move-312,Small,Terra 6.1,Astra 6.3,19,11,Terra 6.1,board_full,19,11,Terra 6.1,board_full
+land-202-two-move-313,Small,Mythos 5.2,Fable 5.2,10,6,Mythos 5.2,board_full,,,,
+land-202-two-move-313,Small,Fable 5.2,Mythos 5.2,14,11,Fable 5.2,board_full,,,,
+land-202-two-move-314,Small,Sol 6.2,Hard,14,12,Sol 6.2,board_full,,,,
+land-202-two-move-314,Small,Hard,Sol 6.2,18,10,Hard,board_full,,,,
+land-202-two-move-315,Small,Neon 4,Sonnet 5.5,15,12,Neon 4,board_full,,,,
+land-202-two-move-315,Small,Sonnet 5.5,Neon 4,8,18,Neon 4,no_moves,,,,
+land-202-two-move-316,Medium,Astra 6.2,Terra 6.1,48,22,Astra 6.2,majority,,,,
+land-202-two-move-316,Medium,Terra 6.1,Astra 6.2,0,90,Astra 6.2,majority,,,,
+land-202-two-move-317,Medium,Luna 6,Fable 5.2,36,35,Luna 6,board_full,,,,
+land-202-two-move-317,Medium,Fable 5.2,Luna 6,41,28,Fable 5.2,board_full,,,,
+land-202-two-move-318,Medium,Astra 6.3,Hard,59,6,Astra 6.3,majority,47,8,Astra 6.3,majority
+land-202-two-move-318,Medium,Hard,Astra 6.3,0,58,Astra 6.3,majority,19,52,Astra 6.3,majority
+land-202-two-move-319,Medium,Mythos 5.2,Sonnet 5.5,26,23,Mythos 5.2,no_moves,,,,
+land-202-two-move-319,Medium,Sonnet 5.5,Mythos 5.2,27,35,Mythos 5.2,no_moves,,,,
+land-202-two-move-320,Medium,Sol 6.2,Neon 4,31,43,Neon 4,board_full,,,,
+land-202-two-move-320,Medium,Neon 4,Sol 6.2,42,30,Neon 4,board_full,,,,
+land-202-two-move-321,Small,Astra 6.2,Fable 5.2,21,5,Astra 6.2,majority,,,,
+land-202-two-move-321,Small,Fable 5.2,Astra 6.2,16,15,Fable 5.2,board_full,,,,
+land-202-two-move-322,Small,Terra 6.1,Hard,18,13,Terra 6.1,board_full,,,,
+land-202-two-move-322,Small,Hard,Terra 6.1,15,13,Hard,board_full,,,,
+land-202-two-move-323,Small,Luna 6,Sonnet 5.5,6,17,Sonnet 5.5,no_moves,,,,
+land-202-two-move-323,Small,Sonnet 5.5,Luna 6,11,13,Luna 6,board_full,,,,
+land-202-two-move-324,Small,Astra 6.3,Neon 4,20,11,Astra 6.3,board_full,22,4,Astra 6.3,majority
+land-202-two-move-324,Small,Neon 4,Astra 6.3,10,20,Astra 6.3,board_full,10,20,Astra 6.3,board_full
+land-202-two-move-325,Small,Mythos 5.2,Sol 6.2,8,21,Sol 6.2,majority,,,,
+land-202-two-move-325,Small,Sol 6.2,Mythos 5.2,20,5,Sol 6.2,majority,,,,
+land-202-two-move-326,Medium,Astra 6.2,Hard,50,19,Astra 6.2,majority,,,,
+land-202-two-move-326,Medium,Hard,Astra 6.2,0,85,Astra 6.2,majority,,,,
+land-202-two-move-327,Medium,Fable 5.2,Sonnet 5.5,28,37,Sonnet 5.5,board_full,,,,
+land-202-two-move-327,Medium,Sonnet 5.5,Fable 5.2,26,35,Fable 5.2,board_full,,,,
+land-202-two-move-328,Medium,Terra 6.1,Neon 4,42,30,Terra 6.1,board_full,,,,
+land-202-two-move-328,Medium,Neon 4,Terra 6.1,42,31,Neon 4,board_full,,,,
+land-202-two-move-329,Medium,Luna 6,Sol 6.2,34,30,Luna 6,no_moves,,,,
+land-202-two-move-329,Medium,Sol 6.2,Luna 6,42,28,Sol 6.2,no_moves,,,,
+land-202-two-move-330,Medium,Astra 6.3,Mythos 5.2,53,8,Astra 6.3,majority,53,8,Astra 6.3,majority
+land-202-two-move-330,Medium,Mythos 5.2,Astra 6.3,0,90,Astra 6.3,majority,3,51,Astra 6.3,majority
+land-202-two-move-331,Small,Astra 6.2,Sonnet 5.5,18,11,Astra 6.2,board_full,,,,
+land-202-two-move-331,Small,Sonnet 5.5,Astra 6.2,0,23,Astra 6.2,majority,,,,
+land-202-two-move-332,Small,Hard,Neon 4,5,20,Neon 4,majority,,,,
+land-202-two-move-332,Small,Neon 4,Hard,12,12,Draw,board_full,,,,
+land-202-two-move-333,Small,Fable 5.2,Sol 6.2,13,16,Sol 6.2,board_full,,,,
+land-202-two-move-333,Small,Sol 6.2,Fable 5.2,19,8,Sol 6.2,majority,,,,
+land-202-two-move-334,Small,Terra 6.1,Mythos 5.2,19,6,Terra 6.1,majority,,,,
+land-202-two-move-334,Small,Mythos 5.2,Terra 6.1,20,7,Mythos 5.2,majority,,,,
+land-202-two-move-335,Small,Luna 6,Astra 6.3,0,21,Astra 6.3,majority,0,22,Astra 6.3,majority
+land-202-two-move-335,Small,Astra 6.3,Luna 6,15,13,Astra 6.3,no_moves,15,13,Astra 6.3,no_moves
+land-202-two-move-336,Medium,Astra 6.2,Neon 4,41,29,Astra 6.2,board_full,,,,
+land-202-two-move-336,Medium,Neon 4,Astra 6.2,26,44,Astra 6.2,majority,,,,
+land-202-two-move-337,Medium,Sonnet 5.5,Sol 6.2,34,36,Sol 6.2,no_moves,,,,
+land-202-two-move-337,Medium,Sol 6.2,Sonnet 5.5,39,33,Sol 6.2,board_full,,,,
+land-202-two-move-338,Medium,Hard,Mythos 5.2,19,37,Mythos 5.2,no_moves,,,,
+land-202-two-move-338,Medium,Mythos 5.2,Hard,40,33,Mythos 5.2,board_full,,,,
+land-202-two-move-339,Medium,Fable 5.2,Astra 6.3,0,82,Astra 6.3,majority,3,52,Astra 6.3,majority
+land-202-two-move-339,Medium,Astra 6.3,Fable 5.2,47,3,Astra 6.3,majority,46,5,Astra 6.3,majority
+land-202-two-move-340,Medium,Terra 6.1,Luna 6,43,27,Terra 6.1,majority,,,,
+land-202-two-move-340,Medium,Luna 6,Terra 6.1,40,36,Luna 6,board_full,,,,
+land-202-two-move-341,Small,Astra 6.2,Sol 6.2,36,0,Astra 6.2,majority,,,,
+land-202-two-move-341,Small,Sol 6.2,Astra 6.2,18,12,Sol 6.2,board_full,,,,
+land-202-two-move-342,Small,Neon 4,Mythos 5.2,9,12,Mythos 5.2,board_full,,,,
+land-202-two-move-342,Small,Mythos 5.2,Neon 4,15,10,Mythos 5.2,board_full,,,,
+land-202-two-move-343,Small,Sonnet 5.5,Astra 6.3,0,21,Astra 6.3,majority,7,21,Astra 6.3,majority
+land-202-two-move-343,Small,Astra 6.3,Sonnet 5.5,20,4,Astra 6.3,majority,20,4,Astra 6.3,majority
+land-202-two-move-344,Small,Hard,Luna 6,12,14,Luna 6,board_full,,,,
+land-202-two-move-344,Small,Luna 6,Hard,7,20,Hard,majority,,,,
+land-202-two-move-345,Small,Fable 5.2,Terra 6.1,16,12,Fable 5.2,board_full,,,,
+land-202-two-move-345,Small,Terra 6.1,Fable 5.2,8,20,Fable 5.2,majority,,,,
+land-202-two-move-346,Medium,Astra 6.2,Mythos 5.2,57,3,Astra 6.2,majority,,,,
+land-202-two-move-346,Medium,Mythos 5.2,Astra 6.2,3,45,Astra 6.2,majority,,,,
+land-202-two-move-347,Medium,Sol 6.2,Astra 6.3,0,83,Astra 6.3,majority,14,53,Astra 6.3,majority
+land-202-two-move-347,Medium,Astra 6.3,Sol 6.2,47,0,Astra 6.3,majority,47,0,Astra 6.3,majority
+land-202-two-move-348,Medium,Neon 4,Luna 6,39,30,Neon 4,no_moves,,,,
+land-202-two-move-348,Medium,Luna 6,Neon 4,34,37,Neon 4,board_full,,,,
+land-202-two-move-349,Medium,Sonnet 5.5,Terra 6.1,39,34,Sonnet 5.5,board_full,,,,
+land-202-two-move-349,Medium,Terra 6.1,Sonnet 5.5,36,37,Sonnet 5.5,board_full,,,,
+land-202-two-move-350,Medium,Hard,Fable 5.2,21,25,Fable 5.2,no_moves,,,,
+land-202-two-move-350,Medium,Fable 5.2,Hard,33,35,Hard,board_full,,,,
+land-202-two-move-351,Small,Astra 6.2,Astra 6.3,9,18,Astra 6.3,board_full,1,24,Astra 6.3,majority
+land-202-two-move-351,Small,Astra 6.3,Astra 6.2,21,7,Astra 6.3,majority,10,10,Draw,board_full
+land-202-two-move-352,Small,Mythos 5.2,Luna 6,15,13,Mythos 5.2,no_moves,,,,
+land-202-two-move-352,Small,Luna 6,Mythos 5.2,15,9,Luna 6,board_full,,,,
+land-202-two-move-353,Small,Sol 6.2,Terra 6.1,15,13,Sol 6.2,board_full,,,,
+land-202-two-move-353,Small,Terra 6.1,Sol 6.2,20,9,Terra 6.1,board_full,,,,
+land-202-two-move-354,Small,Neon 4,Fable 5.2,11,14,Fable 5.2,board_full,,,,
+land-202-two-move-354,Small,Fable 5.2,Neon 4,9,19,Neon 4,no_moves,,,,
+land-202-two-move-355,Small,Sonnet 5.5,Hard,28,2,Sonnet 5.5,majority,,,,
+land-202-two-move-355,Small,Hard,Sonnet 5.5,12,17,Sonnet 5.5,board_full,,,,
+land-202-two-move-356,Medium,Astra 6.2,Luna 6,48,3,Astra 6.2,majority,,,,
+land-202-two-move-356,Medium,Luna 6,Astra 6.2,15,50,Astra 6.2,majority,,,,
+land-202-two-move-357,Medium,Astra 6.3,Terra 6.1,46,19,Astra 6.3,majority,46,19,Astra 6.3,majority
+land-202-two-move-357,Medium,Terra 6.1,Astra 6.3,0,49,Astra 6.3,majority,0,49,Astra 6.3,majority
+land-202-two-move-358,Medium,Mythos 5.2,Fable 5.2,41,5,Mythos 5.2,board_full,,,,
+land-202-two-move-358,Medium,Fable 5.2,Mythos 5.2,35,28,Fable 5.2,board_full,,,,
+land-202-two-move-359,Medium,Sol 6.2,Hard,35,37,Hard,board_full,,,,
+land-202-two-move-359,Medium,Hard,Sol 6.2,35,33,Hard,board_full,,,,
+land-202-two-move-360,Medium,Neon 4,Sonnet 5.5,41,25,Neon 4,board_full,,,,
+land-202-two-move-360,Medium,Sonnet 5.5,Neon 4,30,37,Neon 4,board_full,,,,
+land-202-two-move-361,Small,Astra 6.2,Terra 6.1,21,8,Astra 6.2,majority,,,,
+land-202-two-move-361,Small,Terra 6.1,Astra 6.2,12,20,Astra 6.2,board_full,,,,
+land-202-two-move-362,Small,Luna 6,Fable 5.2,13,16,Fable 5.2,board_full,,,,
+land-202-two-move-362,Small,Fable 5.2,Luna 6,7,19,Luna 6,no_moves,,,,
+land-202-two-move-363,Small,Astra 6.3,Hard,16,13,Astra 6.3,board_full,6,18,Hard,board_full
+land-202-two-move-363,Small,Hard,Astra 6.3,9,12,Astra 6.3,no_moves,8,22,Astra 6.3,majority
+land-202-two-move-364,Small,Mythos 5.2,Sonnet 5.5,14,13,Mythos 5.2,board_full,,,,
+land-202-two-move-364,Small,Sonnet 5.5,Mythos 5.2,10,14,Mythos 5.2,no_moves,,,,
+land-202-two-move-365,Small,Sol 6.2,Neon 4,12,17,Neon 4,board_full,,,,
+land-202-two-move-365,Small,Neon 4,Sol 6.2,16,12,Neon 4,board_full,,,,
+land-202-two-move-366,Medium,Astra 6.2,Fable 5.2,47,1,Astra 6.2,majority,,,,
+land-202-two-move-366,Medium,Fable 5.2,Astra 6.2,9,50,Astra 6.2,majority,,,,
+land-202-two-move-367,Medium,Terra 6.1,Hard,36,35,Terra 6.1,board_full,,,,
+land-202-two-move-367,Medium,Hard,Terra 6.1,37,34,Hard,board_full,,,,
+land-202-two-move-368,Medium,Luna 6,Sonnet 5.5,30,40,Sonnet 5.5,no_moves,,,,
+land-202-two-move-368,Medium,Sonnet 5.5,Luna 6,29,37,Luna 6,no_moves,,,,
+land-202-two-move-369,Medium,Astra 6.3,Neon 4,53,15,Astra 6.3,majority,53,15,Astra 6.3,majority
+land-202-two-move-369,Medium,Neon 4,Astra 6.3,0,46,Astra 6.3,majority,19,47,Astra 6.3,majority
+land-202-two-move-370,Medium,Mythos 5.2,Sol 6.2,41,21,Mythos 5.2,board_full,,,,
+land-202-two-move-370,Medium,Sol 6.2,Mythos 5.2,30,37,Mythos 5.2,board_full,,,,
+land-202-two-move-371,Small,Astra 6.2,Hard,20,3,Astra 6.2,majority,,,,
+land-202-two-move-371,Small,Hard,Astra 6.2,9,11,Astra 6.2,no_moves,,,,
+land-202-two-move-372,Small,Fable 5.2,Sonnet 5.5,7,19,Sonnet 5.5,majority,,,,
+land-202-two-move-372,Small,Sonnet 5.5,Fable 5.2,20,9,Sonnet 5.5,board_full,,,,
+land-202-two-move-373,Small,Terra 6.1,Neon 4,11,21,Neon 4,board_full,,,,
+land-202-two-move-373,Small,Neon 4,Terra 6.1,15,15,Draw,board_full,,,,
+land-202-two-move-374,Small,Luna 6,Sol 6.2,9,15,Sol 6.2,board_full,,,,
+land-202-two-move-374,Small,Sol 6.2,Luna 6,20,3,Sol 6.2,majority,,,,
+land-202-two-move-375,Small,Astra 6.3,Mythos 5.2,21,0,Astra 6.3,majority,21,0,Astra 6.3,majority
+land-202-two-move-375,Small,Mythos 5.2,Astra 6.3,0,22,Astra 6.3,majority,0,22,Astra 6.3,majority
+land-202-two-move-376,Medium,Astra 6.2,Sonnet 5.5,58,1,Astra 6.2,majority,,,,
+land-202-two-move-376,Medium,Sonnet 5.5,Astra 6.2,0,49,Astra 6.2,majority,,,,
+land-202-two-move-377,Medium,Hard,Neon 4,26,45,Neon 4,majority,,,,
+land-202-two-move-377,Medium,Neon 4,Hard,37,35,Neon 4,board_full,,,,
+land-202-two-move-378,Medium,Fable 5.2,Sol 6.2,33,38,Sol 6.2,board_full,,,,
+land-202-two-move-378,Medium,Sol 6.2,Fable 5.2,37,33,Sol 6.2,board_full,,,,
+land-202-two-move-379,Medium,Terra 6.1,Mythos 5.2,30,41,Mythos 5.2,board_full,,,,
+land-202-two-move-379,Medium,Mythos 5.2,Terra 6.1,39,25,Mythos 5.2,board_full,,,,
+land-202-two-move-380,Medium,Luna 6,Astra 6.3,0,56,Astra 6.3,majority,0,56,Astra 6.3,majority
+land-202-two-move-380,Medium,Astra 6.3,Luna 6,53,24,Astra 6.3,majority,53,24,Astra 6.3,majority
+land-202-two-move-381,Small,Astra 6.2,Neon 4,14,7,Astra 6.2,board_full,,,,
+land-202-two-move-381,Small,Neon 4,Astra 6.2,10,18,Astra 6.2,board_full,,,,
+land-202-two-move-382,Small,Sonnet 5.5,Sol 6.2,15,12,Sonnet 5.5,no_moves,,,,
+land-202-two-move-382,Small,Sol 6.2,Sonnet 5.5,13,16,Sonnet 5.5,board_full,,,,
+land-202-two-move-383,Small,Hard,Mythos 5.2,5,15,Mythos 5.2,no_moves,,,,
+land-202-two-move-383,Small,Mythos 5.2,Hard,16,6,Mythos 5.2,no_moves,,,,
+land-202-two-move-384,Small,Fable 5.2,Astra 6.3,12,17,Astra 6.3,board_full,15,13,Fable 5.2,no_moves
+land-202-two-move-384,Small,Astra 6.3,Fable 5.2,37,0,Astra 6.3,majority,37,0,Astra 6.3,majority
+land-202-two-move-385,Small,Terra 6.1,Luna 6,11,18,Luna 6,board_full,,,,
+land-202-two-move-385,Small,Luna 6,Terra 6.1,12,17,Terra 6.1,board_full,,,,
+land-202-two-move-386,Medium,Astra 6.2,Sol 6.2,48,5,Astra 6.2,majority,,,,
+land-202-two-move-386,Medium,Sol 6.2,Astra 6.2,0,47,Astra 6.2,majority,,,,
+land-202-two-move-387,Medium,Neon 4,Mythos 5.2,30,34,Mythos 5.2,board_full,,,,
+land-202-two-move-387,Medium,Mythos 5.2,Neon 4,44,17,Mythos 5.2,majority,,,,
+land-202-two-move-388,Medium,Sonnet 5.5,Astra 6.3,0,51,Astra 6.3,majority,0,87,Astra 6.3,majority
+land-202-two-move-388,Medium,Astra 6.3,Sonnet 5.5,80,0,Astra 6.3,majority,48,0,Astra 6.3,majority
+land-202-two-move-389,Medium,Hard,Luna 6,37,35,Hard,board_full,,,,
+land-202-two-move-389,Medium,Luna 6,Hard,35,36,Hard,board_full,,,,
+land-202-two-move-390,Medium,Fable 5.2,Terra 6.1,29,38,Terra 6.1,board_full,,,,
+land-202-two-move-390,Medium,Terra 6.1,Fable 5.2,34,37,Fable 5.2,board_full,,,,
+land-202-two-move-391,Small,Astra 6.2,Mythos 5.2,23,1,Astra 6.2,majority,,,,
+land-202-two-move-391,Small,Mythos 5.2,Astra 6.2,2,20,Astra 6.2,majority,,,,
+land-202-two-move-392,Small,Sol 6.2,Astra 6.3,12,15,Astra 6.3,board_full,12,16,Astra 6.3,board_full
+land-202-two-move-392,Small,Astra 6.3,Sol 6.2,19,9,Astra 6.3,board_full,19,9,Astra 6.3,board_full
+land-202-two-move-393,Small,Neon 4,Luna 6,16,12,Neon 4,no_moves,,,,
+land-202-two-move-393,Small,Luna 6,Neon 4,13,14,Neon 4,board_full,,,,
+land-202-two-move-394,Small,Sonnet 5.5,Terra 6.1,8,20,Terra 6.1,majority,,,,
+land-202-two-move-394,Small,Terra 6.1,Sonnet 5.5,18,12,Terra 6.1,board_full,,,,
+land-202-two-move-395,Small,Hard,Fable 5.2,7,21,Fable 5.2,majority,,,,
+land-202-two-move-395,Small,Fable 5.2,Hard,11,9,Fable 5.2,no_moves,,,,
+land-202-two-move-396,Medium,Astra 6.2,Astra 6.3,9,59,Astra 6.3,majority,43,20,Astra 6.2,board_full
+land-202-two-move-396,Medium,Astra 6.3,Astra 6.2,16,54,Astra 6.2,majority,46,19,Astra 6.3,majority
+land-202-two-move-397,Medium,Mythos 5.2,Luna 6,29,22,Mythos 5.2,no_moves,,,,
+land-202-two-move-397,Medium,Luna 6,Mythos 5.2,29,33,Mythos 5.2,no_moves,,,,
+land-202-two-move-398,Medium,Sol 6.2,Terra 6.1,34,39,Terra 6.1,board_full,,,,
+land-202-two-move-398,Medium,Terra 6.1,Sol 6.2,37,36,Terra 6.1,board_full,,,,
+land-202-two-move-399,Medium,Neon 4,Fable 5.2,33,27,Neon 4,board_full,,,,
+land-202-two-move-399,Medium,Fable 5.2,Neon 4,33,24,Fable 5.2,board_full,,,,
+land-202-two-move-400,Medium,Sonnet 5.5,Hard,35,37,Hard,board_full,,,,
+land-202-two-move-400,Medium,Hard,Sonnet 5.5,41,31,Hard,board_full,,,,
+land-202-two-move-401,Small,Astra 6.2,Luna 6,22,1,Astra 6.2,majority,,,,
+land-202-two-move-401,Small,Luna 6,Astra 6.2,0,21,Astra 6.2,majority,,,,
+land-202-two-move-402,Small,Astra 6.3,Terra 6.1,21,4,Astra 6.3,majority,21,4,Astra 6.3,majority
+land-202-two-move-402,Small,Terra 6.1,Astra 6.3,12,17,Astra 6.3,board_full,12,17,Astra 6.3,board_full
+land-202-two-move-403,Small,Mythos 5.2,Fable 5.2,12,9,Mythos 5.2,board_full,,,,
+land-202-two-move-403,Small,Fable 5.2,Mythos 5.2,18,8,Fable 5.2,board_full,,,,
+land-202-two-move-404,Small,Sol 6.2,Hard,19,12,Sol 6.2,board_full,,,,
+land-202-two-move-404,Small,Hard,Sol 6.2,17,11,Hard,board_full,,,,
+land-202-two-move-405,Small,Neon 4,Sonnet 5.5,13,15,Sonnet 5.5,board_full,,,,
+land-202-two-move-405,Small,Sonnet 5.5,Neon 4,15,7,Sonnet 5.5,no_moves,,,,
+land-202-two-move-406,Medium,Astra 6.2,Terra 6.1,45,0,Astra 6.2,majority,,,,
+land-202-two-move-406,Medium,Terra 6.1,Astra 6.2,6,52,Astra 6.2,majority,,,,
+land-202-two-move-407,Medium,Luna 6,Fable 5.2,37,28,Luna 6,board_full,,,,
+land-202-two-move-407,Medium,Fable 5.2,Luna 6,41,28,Fable 5.2,board_full,,,,
+land-202-two-move-408,Medium,Astra 6.3,Hard,45,13,Astra 6.3,majority,82,0,Astra 6.3,majority
+land-202-two-move-408,Medium,Hard,Astra 6.3,14,45,Astra 6.3,majority,14,45,Astra 6.3,majority
+land-202-two-move-409,Medium,Mythos 5.2,Sonnet 5.5,39,22,Mythos 5.2,board_full,,,,
+land-202-two-move-409,Medium,Sonnet 5.5,Mythos 5.2,28,36,Mythos 5.2,no_moves,,,,
+land-202-two-move-410,Medium,Sol 6.2,Neon 4,31,39,Neon 4,no_moves,,,,
+land-202-two-move-410,Medium,Neon 4,Sol 6.2,37,37,Draw,board_full,,,,
+land-202-two-move-411,Small,Astra 6.2,Fable 5.2,22,0,Astra 6.2,majority,,,,
+land-202-two-move-411,Small,Fable 5.2,Astra 6.2,8,18,Astra 6.2,board_full,,,,
+land-202-two-move-412,Small,Terra 6.1,Hard,12,17,Hard,board_full,,,,
+land-202-two-move-412,Small,Hard,Terra 6.1,13,17,Terra 6.1,board_full,,,,
+land-202-two-move-413,Small,Luna 6,Sonnet 5.5,7,7,Draw,no_moves,,,,
+land-202-two-move-413,Small,Sonnet 5.5,Luna 6,17,11,Sonnet 5.5,board_full,,,,
+land-202-two-move-414,Small,Astra 6.3,Neon 4,24,3,Astra 6.3,majority,21,4,Astra 6.3,majority
+land-202-two-move-414,Small,Neon 4,Astra 6.3,4,21,Astra 6.3,majority,4,21,Astra 6.3,majority
+land-202-two-move-415,Small,Mythos 5.2,Sol 6.2,10,19,Sol 6.2,board_full,,,,
+land-202-two-move-415,Small,Sol 6.2,Mythos 5.2,15,12,Sol 6.2,no_moves,,,,
+land-202-two-move-416,Medium,Astra 6.2,Hard,48,16,Astra 6.2,majority,,,,
+land-202-two-move-416,Medium,Hard,Astra 6.2,12,55,Astra 6.2,majority,,,,
+land-202-two-move-417,Medium,Fable 5.2,Sonnet 5.5,32,39,Sonnet 5.5,board_full,,,,
+land-202-two-move-417,Medium,Sonnet 5.5,Fable 5.2,39,25,Sonnet 5.5,board_full,,,,
+land-202-two-move-418,Medium,Terra 6.1,Neon 4,36,36,Draw,board_full,,,,
+land-202-two-move-418,Medium,Neon 4,Terra 6.1,37,34,Neon 4,board_full,,,,
+land-202-two-move-419,Medium,Luna 6,Sol 6.2,35,36,Sol 6.2,board_full,,,,
+land-202-two-move-419,Medium,Sol 6.2,Luna 6,34,37,Luna 6,no_moves,,,,
+land-202-two-move-420,Medium,Astra 6.3,Mythos 5.2,47,6,Astra 6.3,majority,86,0,Astra 6.3,majority
+land-202-two-move-420,Medium,Mythos 5.2,Astra 6.3,10,45,Astra 6.3,majority,0,88,Astra 6.3,majority
+land-202-two-move-421,Small,Astra 6.2,Sonnet 5.5,15,11,Astra 6.2,board_full,,,,
+land-202-two-move-421,Small,Sonnet 5.5,Astra 6.2,2,26,Astra 6.2,majority,,,,
+land-202-two-move-422,Small,Hard,Neon 4,8,20,Neon 4,majority,,,,
+land-202-two-move-422,Small,Neon 4,Hard,12,13,Hard,board_full,,,,
+land-202-two-move-423,Small,Fable 5.2,Sol 6.2,10,18,Sol 6.2,board_full,,,,
+land-202-two-move-423,Small,Sol 6.2,Fable 5.2,11,12,Fable 5.2,board_full,,,,
+land-202-two-move-424,Small,Terra 6.1,Mythos 5.2,12,16,Mythos 5.2,board_full,,,,
+land-202-two-move-424,Small,Mythos 5.2,Terra 6.1,15,15,Draw,board_full,,,,
+land-202-two-move-425,Small,Luna 6,Astra 6.3,1,20,Astra 6.3,majority,0,39,Astra 6.3,majority
+land-202-two-move-425,Small,Astra 6.3,Luna 6,17,12,Astra 6.3,no_moves,17,12,Astra 6.3,no_moves
+land-202-two-move-426,Medium,Astra 6.2,Neon 4,45,23,Astra 6.2,majority,,,,
+land-202-two-move-426,Medium,Neon 4,Astra 6.2,28,39,Astra 6.2,board_full,,,,
+land-202-two-move-427,Medium,Sonnet 5.5,Sol 6.2,29,45,Sol 6.2,majority,,,,
+land-202-two-move-427,Medium,Sol 6.2,Sonnet 5.5,38,34,Sol 6.2,board_full,,,,
+land-202-two-move-428,Medium,Hard,Mythos 5.2,14,26,Mythos 5.2,no_moves,,,,
+land-202-two-move-428,Medium,Mythos 5.2,Hard,38,21,Mythos 5.2,board_full,,,,
+land-202-two-move-429,Medium,Fable 5.2,Astra 6.3,1,57,Astra 6.3,majority,15,54,Astra 6.3,majority
+land-202-two-move-429,Medium,Astra 6.3,Fable 5.2,47,1,Astra 6.3,majority,47,1,Astra 6.3,majority
+land-202-two-move-430,Medium,Terra 6.1,Luna 6,40,34,Terra 6.1,board_full,,,,
+land-202-two-move-430,Medium,Luna 6,Terra 6.1,38,36,Luna 6,board_full,,,,
+land-202-two-move-431,Small,Astra 6.2,Sol 6.2,26,0,Astra 6.2,majority,,,,
+land-202-two-move-431,Small,Sol 6.2,Astra 6.2,4,25,Astra 6.2,majority,,,,
+land-202-two-move-432,Small,Neon 4,Mythos 5.2,4,19,Mythos 5.2,majority,,,,
+land-202-two-move-432,Small,Mythos 5.2,Neon 4,20,5,Mythos 5.2,majority,,,,
+land-202-two-move-433,Small,Sonnet 5.5,Astra 6.3,0,22,Astra 6.3,majority,0,22,Astra 6.3,majority
+land-202-two-move-433,Small,Astra 6.3,Sonnet 5.5,22,0,Astra 6.3,majority,22,0,Astra 6.3,majority
+land-202-two-move-434,Small,Hard,Luna 6,17,11,Hard,board_full,,,,
+land-202-two-move-434,Small,Luna 6,Hard,16,12,Luna 6,board_full,,,,
+land-202-two-move-435,Small,Fable 5.2,Terra 6.1,19,4,Fable 5.2,majority,,,,
+land-202-two-move-435,Small,Terra 6.1,Fable 5.2,11,17,Fable 5.2,board_full,,,,
+land-202-two-move-436,Medium,Astra 6.2,Mythos 5.2,46,1,Astra 6.2,majority,,,,
+land-202-two-move-436,Medium,Mythos 5.2,Astra 6.2,0,48,Astra 6.2,majority,,,,
+land-202-two-move-437,Medium,Sol 6.2,Astra 6.3,9,48,Astra 6.3,majority,0,83,Astra 6.3,majority
+land-202-two-move-437,Medium,Astra 6.3,Sol 6.2,49,0,Astra 6.3,majority,49,0,Astra 6.3,majority
+land-202-two-move-438,Medium,Neon 4,Luna 6,42,27,Neon 4,no_moves,,,,
+land-202-two-move-438,Medium,Luna 6,Neon 4,33,36,Neon 4,board_full,,,,
+land-202-two-move-439,Medium,Sonnet 5.5,Terra 6.1,38,35,Sonnet 5.5,board_full,,,,
+land-202-two-move-439,Medium,Terra 6.1,Sonnet 5.5,42,32,Terra 6.1,board_full,,,,
+land-202-two-move-440,Medium,Hard,Fable 5.2,25,32,Fable 5.2,no_moves,,,,
+land-202-two-move-440,Medium,Fable 5.2,Hard,30,23,Fable 5.2,board_full,,,,
+land-202-two-move-441,Small,Astra 6.2,Astra 6.3,10,9,Astra 6.2,board_full,11,16,Astra 6.3,board_full
+land-202-two-move-441,Small,Astra 6.3,Astra 6.2,24,6,Astra 6.3,majority,6,19,Astra 6.2,majority
+land-202-two-move-442,Small,Mythos 5.2,Luna 6,8,20,Luna 6,board_full,,,,
+land-202-two-move-442,Small,Luna 6,Mythos 5.2,4,19,Mythos 5.2,majority,,,,
+land-202-two-move-443,Small,Sol 6.2,Terra 6.1,14,14,Draw,board_full,,,,
+land-202-two-move-443,Small,Terra 6.1,Sol 6.2,15,15,Draw,board_full,,,,
+land-202-two-move-444,Small,Neon 4,Fable 5.2,9,12,Fable 5.2,board_full,,,,
+land-202-two-move-444,Small,Fable 5.2,Neon 4,18,12,Fable 5.2,board_full,,,,
+land-202-two-move-445,Small,Sonnet 5.5,Hard,14,10,Sonnet 5.5,board_full,,,,
+land-202-two-move-445,Small,Hard,Sonnet 5.5,11,18,Sonnet 5.5,board_full,,,,
+land-202-two-move-446,Medium,Astra 6.2,Luna 6,57,3,Astra 6.2,majority,,,,
+land-202-two-move-446,Medium,Luna 6,Astra 6.2,0,54,Astra 6.2,majority,,,,
+land-202-two-move-447,Medium,Astra 6.3,Terra 6.1,45,0,Astra 6.3,majority,45,0,Astra 6.3,majority
+land-202-two-move-447,Medium,Terra 6.1,Astra 6.3,15,48,Astra 6.3,majority,14,64,Astra 6.3,majority
+land-202-two-move-448,Medium,Mythos 5.2,Fable 5.2,25,34,Fable 5.2,no_moves,,,,
+land-202-two-move-448,Medium,Fable 5.2,Mythos 5.2,16,35,Mythos 5.2,board_full,,,,
+land-202-two-move-449,Medium,Sol 6.2,Hard,35,35,Draw,board_full,,,,
+land-202-two-move-449,Medium,Hard,Sol 6.2,37,35,Hard,no_moves,,,,
+land-202-two-move-450,Medium,Neon 4,Sonnet 5.5,32,31,Neon 4,board_full,,,,
+land-202-two-move-450,Medium,Sonnet 5.5,Neon 4,30,39,Neon 4,board_full,,,,
+land-202-two-move-451,Small,Astra 6.2,Terra 6.1,5,20,Terra 6.1,majority,,,,
+land-202-two-move-451,Small,Terra 6.1,Astra 6.2,11,18,Astra 6.2,board_full,,,,
+land-202-two-move-452,Small,Luna 6,Fable 5.2,8,14,Fable 5.2,board_full,,,,
+land-202-two-move-452,Small,Fable 5.2,Luna 6,21,9,Fable 5.2,majority,,,,
+land-202-two-move-453,Small,Astra 6.3,Hard,22,8,Astra 6.3,majority,8,13,Hard,board_full
+land-202-two-move-453,Small,Hard,Astra 6.3,8,21,Astra 6.3,majority,10,20,Astra 6.3,board_full
+land-202-two-move-454,Small,Mythos 5.2,Sonnet 5.5,17,12,Mythos 5.2,board_full,,,,
+land-202-two-move-454,Small,Sonnet 5.5,Mythos 5.2,13,15,Mythos 5.2,board_full,,,,
+land-202-two-move-455,Small,Sol 6.2,Neon 4,11,8,Sol 6.2,board_full,,,,
+land-202-two-move-455,Small,Neon 4,Sol 6.2,25,3,Neon 4,majority,,,,
+land-202-two-move-456,Medium,Astra 6.2,Fable 5.2,58,3,Astra 6.2,majority,,,,
+land-202-two-move-456,Medium,Fable 5.2,Astra 6.2,1,54,Astra 6.2,majority,,,,
+land-202-two-move-457,Medium,Terra 6.1,Hard,41,34,Terra 6.1,board_full,,,,
+land-202-two-move-457,Medium,Hard,Terra 6.1,40,34,Hard,board_full,,,,
+land-202-two-move-458,Medium,Luna 6,Sonnet 5.5,25,34,Sonnet 5.5,no_moves,,,,
+land-202-two-move-458,Medium,Sonnet 5.5,Luna 6,40,31,Sonnet 5.5,board_full,,,,
+land-202-two-move-459,Medium,Astra 6.3,Neon 4,46,0,Astra 6.3,majority,46,0,Astra 6.3,majority
+land-202-two-move-459,Medium,Neon 4,Astra 6.3,0,90,Astra 6.3,majority,19,44,Astra 6.3,majority
+land-202-two-move-460,Medium,Mythos 5.2,Sol 6.2,29,32,Sol 6.2,board_full,,,,
+land-202-two-move-460,Medium,Sol 6.2,Mythos 5.2,29,41,Mythos 5.2,board_full,,,,
+land-202-two-move-461,Small,Astra 6.2,Hard,15,14,Astra 6.2,board_full,,,,
+land-202-two-move-461,Small,Hard,Astra 6.2,10,19,Astra 6.2,board_full,,,,
+land-202-two-move-462,Small,Fable 5.2,Sonnet 5.5,11,16,Sonnet 5.5,board_full,,,,
+land-202-two-move-462,Small,Sonnet 5.5,Fable 5.2,15,12,Sonnet 5.5,board_full,,,,
+land-202-two-move-463,Small,Terra 6.1,Neon 4,12,19,Neon 4,board_full,,,,
+land-202-two-move-463,Small,Neon 4,Terra 6.1,12,17,Terra 6.1,board_full,,,,
+land-202-two-move-464,Small,Luna 6,Sol 6.2,12,16,Sol 6.2,board_full,,,,
+land-202-two-move-464,Small,Sol 6.2,Luna 6,19,3,Sol 6.2,majority,,,,
+land-202-two-move-465,Small,Astra 6.3,Mythos 5.2,19,8,Astra 6.3,no_moves,19,8,Astra 6.3,no_moves
+land-202-two-move-465,Small,Mythos 5.2,Astra 6.3,0,20,Astra 6.3,majority,0,20,Astra 6.3,majority
+land-202-two-move-466,Medium,Astra 6.2,Sonnet 5.5,49,0,Astra 6.2,majority,,,,
+land-202-two-move-466,Medium,Sonnet 5.5,Astra 6.2,0,46,Astra 6.2,majority,,,,
+land-202-two-move-467,Medium,Hard,Neon 4,30,38,Neon 4,board_full,,,,
+land-202-two-move-467,Medium,Neon 4,Hard,30,37,Hard,no_moves,,,,
+land-202-two-move-468,Medium,Fable 5.2,Sol 6.2,41,30,Fable 5.2,board_full,,,,
+land-202-two-move-468,Medium,Sol 6.2,Fable 5.2,37,32,Sol 6.2,board_full,,,,
+land-202-two-move-469,Medium,Terra 6.1,Mythos 5.2,28,35,Mythos 5.2,no_moves,,,,
+land-202-two-move-469,Medium,Mythos 5.2,Terra 6.1,36,36,Draw,board_full,,,,
+land-202-two-move-470,Medium,Luna 6,Astra 6.3,0,74,Astra 6.3,majority,0,74,Astra 6.3,majority
+land-202-two-move-470,Medium,Astra 6.3,Luna 6,47,0,Astra 6.3,majority,47,0,Astra 6.3,majority
+land-202-two-move-471,Small,Astra 6.2,Neon 4,13,9,Astra 6.2,no_moves,,,,
+land-202-two-move-471,Small,Neon 4,Astra 6.2,11,17,Astra 6.2,board_full,,,,
+land-202-two-move-472,Small,Sonnet 5.5,Sol 6.2,20,6,Sonnet 5.5,majority,,,,
+land-202-two-move-472,Small,Sol 6.2,Sonnet 5.5,10,17,Sonnet 5.5,board_full,,,,
+land-202-two-move-473,Small,Hard,Mythos 5.2,14,11,Hard,board_full,,,,
+land-202-two-move-473,Small,Mythos 5.2,Hard,12,3,Mythos 5.2,board_full,,,,
+land-202-two-move-474,Small,Fable 5.2,Astra 6.3,0,22,Astra 6.3,majority,0,29,Astra 6.3,majority
+land-202-two-move-474,Small,Astra 6.3,Fable 5.2,4,20,Fable 5.2,majority,13,17,Fable 5.2,board_full
+land-202-two-move-475,Small,Terra 6.1,Luna 6,15,15,Draw,board_full,,,,
+land-202-two-move-475,Small,Luna 6,Terra 6.1,17,13,Luna 6,board_full,,,,
+land-202-two-move-476,Medium,Astra 6.2,Sol 6.2,77,0,Astra 6.2,majority,,,,
+land-202-two-move-476,Medium,Sol 6.2,Astra 6.2,0,50,Astra 6.2,majority,,,,
+land-202-two-move-477,Medium,Neon 4,Mythos 5.2,8,26,Mythos 5.2,no_moves,,,,
+land-202-two-move-477,Medium,Mythos 5.2,Neon 4,36,31,Mythos 5.2,no_moves,,,,
+land-202-two-move-478,Medium,Sonnet 5.5,Astra 6.3,1,52,Astra 6.3,majority,1,52,Astra 6.3,majority
+land-202-two-move-478,Medium,Astra 6.3,Sonnet 5.5,83,0,Astra 6.3,majority,83,0,Astra 6.3,majority
+land-202-two-move-479,Medium,Hard,Luna 6,40,27,Hard,no_moves,,,,
+land-202-two-move-479,Medium,Luna 6,Hard,24,43,Hard,majority,,,,
+land-202-two-move-480,Medium,Fable 5.2,Terra 6.1,37,36,Fable 5.2,board_full,,,,
+land-202-two-move-480,Medium,Terra 6.1,Fable 5.2,34,36,Fable 5.2,board_full,,,,
+land-202-two-move-481,Small,Astra 6.2,Mythos 5.2,40,0,Astra 6.2,majority,,,,
+land-202-two-move-481,Small,Mythos 5.2,Astra 6.2,3,23,Astra 6.2,majority,,,,
+land-202-two-move-482,Small,Sol 6.2,Astra 6.3,1,29,Astra 6.3,majority,1,29,Astra 6.3,majority
+land-202-two-move-482,Small,Astra 6.3,Sol 6.2,21,6,Astra 6.3,majority,21,6,Astra 6.3,majority
+land-202-two-move-483,Small,Neon 4,Luna 6,21,2,Neon 4,majority,,,,
+land-202-two-move-483,Small,Luna 6,Neon 4,13,16,Neon 4,board_full,,,,
+land-202-two-move-484,Small,Sonnet 5.5,Terra 6.1,14,13,Sonnet 5.5,board_full,,,,
+land-202-two-move-484,Small,Terra 6.1,Sonnet 5.5,12,18,Sonnet 5.5,board_full,,,,
+land-202-two-move-485,Small,Hard,Fable 5.2,13,3,Hard,board_full,,,,
+land-202-two-move-485,Small,Fable 5.2,Hard,10,12,Hard,board_full,,,,
+land-202-two-move-486,Medium,Astra 6.2,Astra 6.3,22,42,Astra 6.3,no_moves,7,61,Astra 6.3,majority
+land-202-two-move-486,Medium,Astra 6.3,Astra 6.2,33,29,Astra 6.3,board_full,36,29,Astra 6.3,no_moves
+land-202-two-move-487,Medium,Mythos 5.2,Luna 6,29,28,Mythos 5.2,no_moves,,,,
+land-202-two-move-487,Medium,Luna 6,Mythos 5.2,4,12,Mythos 5.2,turn_cap,,,,
+land-202-two-move-488,Medium,Sol 6.2,Terra 6.1,42,32,Sol 6.2,board_full,,,,
+land-202-two-move-488,Medium,Terra 6.1,Sol 6.2,39,36,Terra 6.1,board_full,,,,
+land-202-two-move-489,Medium,Neon 4,Fable 5.2,23,31,Fable 5.2,no_moves,,,,
+land-202-two-move-489,Medium,Fable 5.2,Neon 4,30,35,Neon 4,board_full,,,,
+land-202-two-move-490,Medium,Sonnet 5.5,Hard,38,22,Sonnet 5.5,no_moves,,,,
+land-202-two-move-490,Medium,Hard,Sonnet 5.5,44,20,Hard,board_full,,,,
+land-202-two-move-491,Small,Astra 6.2,Luna 6,20,0,Astra 6.2,majority,,,,
+land-202-two-move-491,Small,Luna 6,Astra 6.2,0,23,Astra 6.2,majority,,,,
+land-202-two-move-492,Small,Astra 6.3,Terra 6.1,19,9,Astra 6.3,majority,19,9,Astra 6.3,majority
+land-202-two-move-492,Small,Terra 6.1,Astra 6.3,9,20,Astra 6.3,majority,8,20,Astra 6.3,majority
+land-202-two-move-493,Small,Mythos 5.2,Fable 5.2,16,13,Mythos 5.2,board_full,,,,
+land-202-two-move-493,Small,Fable 5.2,Mythos 5.2,8,18,Mythos 5.2,board_full,,,,
+land-202-two-move-494,Small,Sol 6.2,Hard,15,11,Sol 6.2,board_full,,,,
+land-202-two-move-494,Small,Hard,Sol 6.2,13,17,Sol 6.2,board_full,,,,
+land-202-two-move-495,Small,Neon 4,Sonnet 5.5,5,14,Sonnet 5.5,no_moves,,,,
+land-202-two-move-495,Small,Sonnet 5.5,Neon 4,13,14,Neon 4,board_full,,,,
+land-202-two-move-496,Medium,Astra 6.2,Terra 6.1,44,18,Astra 6.2,majority,,,,
+land-202-two-move-496,Medium,Terra 6.1,Astra 6.2,0,45,Astra 6.2,majority,,,,
+land-202-two-move-497,Medium,Luna 6,Fable 5.2,28,30,Fable 5.2,no_moves,,,,
+land-202-two-move-497,Medium,Fable 5.2,Luna 6,38,30,Fable 5.2,no_moves,,,,
+land-202-two-move-498,Medium,Astra 6.3,Hard,56,10,Astra 6.3,majority,47,8,Astra 6.3,majority
+land-202-two-move-498,Medium,Hard,Astra 6.3,16,49,Astra 6.3,majority,0,53,Astra 6.3,majority
+land-202-two-move-499,Medium,Mythos 5.2,Sonnet 5.5,37,24,Mythos 5.2,board_full,,,,
+land-202-two-move-499,Medium,Sonnet 5.5,Mythos 5.2,24,42,Mythos 5.2,board_full,,,,
+land-202-two-move-500,Medium,Sol 6.2,Neon 4,30,44,Neon 4,majority,,,,
+land-202-two-move-500,Medium,Neon 4,Sol 6.2,38,33,Neon 4,board_full,,,,
