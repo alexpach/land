@@ -7,7 +7,7 @@ import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { GAME_VERSION, RULESET } from '../src/game/GameLogger.js';
 import { BAKEOFF_ENTRANTS } from '../src/game/StrategyRegistry.js';
-import { thousandGameLeague } from './league_schedule.mjs';
+import { fullLeague, thousandGameLeague } from './league_schedule.mjs';
 import { buildRoundRobinSchedule, summarizeTournamentResults } from '../src/game/TournamentEngine.js';
 
 function save(file, data) {
@@ -52,12 +52,14 @@ function comparisonSchedule(entrants, controls) {
 
 async function benchmark() {
     const [, , label, ...extraControls] = process.argv;
-    assert.match(label ?? '', /^[a-z0-9_-]+$/, 'Usage: node scripts/benchmark_bots.mjs <new-run-name> [--league-1000 | fixed-bot-id ...]');
-    const leagueOnly = extraControls.length === 1 && extraControls[0] === '--league-1000';
-    const entrants = ['hard', ...BAKEOFF_ENTRANTS.map(e => e.id)];
+    assert.match(label ?? '', /^[a-z0-9_-]+$/, 'Usage: node scripts/benchmark_bots.mjs <new-run-name> [--league-1100 | --league-1000 | fixed-bot-id ...]');
+    const leagueOnly = extraControls.length === 1 && ['--league-1100', '--league-1000'].includes(extraControls[0]);
+    const legacySize = leagueOnly && extraControls[0] === '--league-1000';
+    const entrants = ['hard', ...BAKEOFF_ENTRANTS.map(e => e.id).filter(id => !legacySize || id !== 'neon-old')];
     const controls = leagueOnly ? [] : [...new Set(['hard', ...extraControls])];
     assert.ok(controls.every(id => entrants.includes(id)) && controls.length < entrants.length);
-    const jobs = leagueOnly ? thousandGameLeague(entrants, label) : comparisonSchedule(entrants, controls);
+    const leagueSchedule = legacySize ? thousandGameLeague : fullLeague;
+    const jobs = leagueOnly ? leagueSchedule(entrants, label) : comparisonSchedule(entrants, controls);
     const root = 'logs/v' + GAME_VERSION + '/' + label;
     mkdirSync('logs/v' + GAME_VERSION, { recursive: true });
     mkdirSync(root);

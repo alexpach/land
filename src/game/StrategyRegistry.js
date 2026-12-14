@@ -26,6 +26,7 @@ export const BAKEOFF_ENTRANTS = Object.freeze([
     { id: 'sol-6-2-high', name: 'Sol 6.2', shortName: 'SOL', modulePath: './bots/sol-6-2-high.js', kind: 'model' },
     { id: 'astra-6-2-high', name: 'Astra 6.2', shortName: 'AST', modulePath: './bots/astra-6-2-high.js', kind: 'model' },
     { id: 'neon-4-high', name: 'Neon 4', shortName: 'NEO', modulePath: './bots/neon-4-high.js', kind: 'model' },
+    { id: 'neon-old', name: 'Neon Old', shortName: 'NOLD', modulePath: './bots/neon-old.js', kind: 'model' },
     { id: 'fable-5-2-high', name: 'Fable 5.2', shortName: 'FAB', modulePath: './bots/fable-5-2-high.js', kind: 'model' },
     { id: 'terra-6-1-high', name: 'Terra 6.1', shortName: 'TER', modulePath: './bots/terra-6-1-high.js', kind: 'model' },
     { id: 'luna-6-high', name: 'Luna 6', shortName: 'LUNA', modulePath: './bots/luna-6-high.js', kind: 'model' },

@@ -1,5 +1,6 @@
 import { PRESENT_ODDS, presentValue, rollMysteryBoxReward } from '../Presents.js';
-import { specialMove } from '../SpecialStrategy.js';
+import { canPass, closingMove } from '../GameEngine.js';
+import { torpedoHits, torpedoRoutes } from '../World.js';
 /**
  * Neon 4 High - Autonomous Strategic Bot for The Game of Land.
  *
@@ -79,7 +80,6 @@ function getGraph(connectivity) {
 
     const graph = {
         faceCount,
-        fallout: new Set(connectivity.fallout),
         vertexCount,
         faceVertices,
         faceIsPentagon,
@@ -99,6 +99,7 @@ function getScratch(graph) {
             queue: new Int32Array(graph.faceCount),
             compStarts: new Int32Array(graph.faceCount),
             compSizes: new Int32Array(graph.faceCount),
+            compPhysSizes: new Int32Array(graph.faceCount),
             compOrder: new Int32Array(graph.faceCount),
             compFacesBuf: new Int32Array(graph.faceCount),
             remBuf: new Int32Array(graph.vertexCount),
@@ -145,7 +146,7 @@ function scoreCaptureEV(graph, res, playerId, fo, scores, winThreshold) {
     if (!res || res.captured === 0) return -9999;
     if (res.won) return 100000;
 
-    let ev = res.captured * 115 + res.stolen * 135;
+    let ev = res.captured * 115 + res.stolen * 135 + (res.stolenSilos || 0) * 320;
     for (let i = 0; i < res.openedPentagons.length; i++) {
         const pIdx = res.openedPentagons[i];
         const { ownAdj, oppAdj } = countBombExposureArr(graph, pIdx, playerId, fo);
@@ -165,7 +166,7 @@ function scoreCaptureEV(graph, res, playerId, fo, scores, winThreshold) {
  * Exact typed-array capture probe (does NOT mutate caller's arrays).
  * Matches v1.2.0 smallest-component-first ordering and majority-win cutoff.
  */
-function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVerts, winThreshold, scratch) {
+function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVerts, winThreshold, scratch, falloutArr, silosArr) {
     const vo = baseV.slice();
     const fo = baseF.slice();
     const mb = baseM.slice();
@@ -173,12 +174,13 @@ function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVer
 
     let totalCap = 0;
     let totalStolen = 0;
+    let totalStolenSilos = 0;
     const openedPentagons = [];
     const capturedList = [];
     let won = false;
 
     const { faceCount, faceNeighbors, faceVertices, faceIsPentagon } = graph;
-    const { visited, queue, compStarts, compSizes, compOrder, compFacesBuf } = scratch;
+    const { visited, queue, compStarts, compSizes, compPhysSizes, compOrder, compFacesBuf } = scratch;
     const halfFaces = faceCount / 2;
 
     for (let ei = 0; ei < extraVerts.length; ei++) {
@@ -214,7 +216,7 @@ function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVer
                 let newlyOwned = 0;
                 for (let k = 0; k < tail; k++) {
                     const fIdx = queue[k];
-                    if (fo[fIdx] !== playerId) {
+                    if (fo[fIdx] !== playerId && !falloutArr[fIdx]) {
                         compFacesBuf[bufPos++] = fIdx;
                         newlyOwned++;
                     }
@@ -222,6 +224,7 @@ function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVer
                 if (newlyOwned > 0) {
                     compStarts[numComps] = start;
                     compSizes[numComps] = newlyOwned;
+                    compPhysSizes[numComps] = tail;
                     compOrder[numComps] = numComps;
                     numComps++;
                 }
@@ -230,9 +233,9 @@ function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVer
 
         for (let i = 1; i < numComps; i++) {
             const key = compOrder[i];
-            const ks = compSizes[key];
+            const ks = compPhysSizes[key];
             let j = i - 1;
-            while (j >= 0 && compSizes[compOrder[j]] > ks) {
+            while (j >= 0 && compPhysSizes[compOrder[j]] > ks) {
                 compOrder[j + 1] = compOrder[j];
                 j--;
             }
@@ -246,10 +249,11 @@ function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVer
             for (let k = 0; k < len; k++) {
                 const fIdx = compFacesBuf[start + k];
                 const prev = fo[fIdx];
-                if (prev === playerId || graph.fallout.has(fIdx)) continue;
+                if (prev === playerId || falloutArr[fIdx]) continue;
                 if (prev !== -1) {
                     sc[prev]--;
                     totalStolen++;
+                    if (silosArr && silosArr[fIdx]) totalStolenSilos++;
                 }
                 sc[playerId]++;
                 totalCap++;
@@ -270,13 +274,13 @@ function probeCapture(graph, baseV, baseF, baseM, baseScores, playerId, extraVer
         if (won) break;
     }
 
-    return { captured: totalCap, stolen: totalStolen, openedPentagons, capturedList, won, vo, fo };
+    return { captured: totalCap, stolen: totalStolen, stolenSilos: totalStolenSilos, openedPentagons, capturedList, won, vo, fo };
 }
 
 /**
  * Find the best 2-move global empty loop closure for `targetPlayer`.
  */
-function findBestTwoMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThreshold, suicideSet, scratch, maxPairs = 140) {
+function findBestTwoMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThreshold, suicideSet, scratch, falloutArr, silosArr, maxPairs = 140) {
     const vc = graph.vertexCount;
     const d2 = [];
     const d1 = [];
@@ -297,7 +301,7 @@ function findBestTwoMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThresho
             checks++;
             const v1 = d2[i];
             const v2 = d2[j];
-            const res = probeCapture(graph, vo, fo, mb, scores, targetPlayer, [v1, v2], winThreshold, scratch);
+            const res = probeCapture(graph, vo, fo, mb, scores, targetPlayer, [v1, v2], winThreshold, scratch, falloutArr, silosArr);
             if (res.captured >= 2 || res.stolen >= 1 || res.won) {
                 const ev = scoreCaptureEV(graph, res, targetPlayer, fo, scores, winThreshold);
                 if (!best || ev > best.ev) {
@@ -317,7 +321,7 @@ function findBestTwoMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThresho
             if (suicideSet && suicideSet.has(v2)) continue;
             if (countNbrOwnerArr(graph, v2, targetPlayer, vo) < 1) continue;
             checks++;
-            const res = probeCapture(graph, vo, fo, mb, scores, targetPlayer, [v1, v2], winThreshold, scratch);
+            const res = probeCapture(graph, vo, fo, mb, scores, targetPlayer, [v1, v2], winThreshold, scratch, falloutArr, silosArr);
             if (res.captured >= 2 || res.stolen >= 1 || res.won) {
                 const ev = scoreCaptureEV(graph, res, targetPlayer, fo, scores, winThreshold);
                 if (!best || ev > best.ev) {
@@ -334,7 +338,7 @@ function findBestTwoMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThresho
  * Find a 3-move connected empty bridge (v1-v2-v3) that wins this turn or
  * closes a massive >=4-tile hollow ring / bay.
  */
-function findBestThreeMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThreshold, suicideSet, scratch, maxChecks = 90) {
+function findBestThreeMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThreshold, suicideSet, scratch, falloutArr, silosArr, maxChecks = 90) {
     const vc = graph.vertexCount;
     const anchors = [];
     for (let v = 0; v < vc; v++) {
@@ -373,8 +377,8 @@ function findBestThreeMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThres
                 seen.add(key);
 
                 checks++;
-                const res = probeCapture(graph, vo, fo, mb, scores, targetPlayer, [v1, v2, v3], winThreshold, scratch);
-                if (res.won || res.captured >= 4 || (res.captured >= 3 && res.stolen >= 1)) {
+                const res = probeCapture(graph, vo, fo, mb, scores, targetPlayer, [v1, v2, v3], winThreshold, scratch, falloutArr, silosArr);
+                if (res.won || res.captured >= 4 || (res.captured >= 3 && res.stolen >= 1) || res.stolenSilos >= 1) {
                     const ev = scoreCaptureEV(graph, res, targetPlayer, fo, scores, winThreshold);
                     if (!best || ev > best.ev) {
                         best = { v1, v2, v3, res, ev };
@@ -391,7 +395,7 @@ function findBestThreeMoveLoop(graph, vo, fo, mb, scores, targetPlayer, winThres
  * Find a vulnerable opponent wall puck whose removal breaks an opponent's
  * threatened multi-tile enclosure (used when our own blocker is vulnerable).
  */
-function findRingWallBreaker(graph, vo, fo, mb, scores, oppId, bypassVerts, origCapCount, capturedFaces, winThreshold, scratch) {
+function findRingWallBreaker(graph, vo, fo, mb, scores, oppId, bypassVerts, origCapCount, capturedFaces, winThreshold, scratch, falloutArr, silosArr) {
     const candidates = new Set();
     for (let i = 0; i < capturedFaces.length; i++) {
         const fvs = graph.faceVertices[capturedFaces[i]];
@@ -417,7 +421,7 @@ function findRingWallBreaker(graph, vo, fo, mb, scores, oppId, bypassVerts, orig
     for (const u of candidates) {
         const voTest = vo.slice();
         voTest[u] = -1;
-        const after = probeCapture(graph, voTest, fo, mb, scores, oppId, bypassVerts, winThreshold, scratch);
+        const after = probeCapture(graph, voTest, fo, mb, scores, oppId, bypassVerts, winThreshold, scratch, falloutArr, silosArr);
         const drop = origCapCount - after.captured;
         if (drop > bestDrop) {
             bestDrop = drop;
@@ -431,14 +435,14 @@ function findRingWallBreaker(graph, vo, fo, mb, scores, oppId, bypassVerts, orig
  * Fast in-place rollout move applicator for PUCT playouts.
  * Models exact enclosure captures, majority-win cutoff, and all 5 Mystery Box outcomes.
  */
-function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scratch, rng) {
+function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scratch, rng, falloutArr) {
     vo[v] = playerId;
     if (countNbrOwnerArr(graph, v, playerId, vo) < 2) {
         return { bonus: 0, won: false };
     }
 
     const { faceCount, faceNeighbors, faceVertices, faceIsPentagon, vertexToFaces } = graph;
-    const { visited, queue, compStarts, compSizes, compOrder, compFacesBuf, affBuf } = scratch;
+    const { visited, queue, compStarts, compSizes, compPhysSizes, compOrder, compFacesBuf, affBuf } = scratch;
     visited.fill(0);
     const halfFaces = faceCount / 2;
     let numComps = 0;
@@ -468,7 +472,7 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
             let newlyOwned = 0;
             for (let k = 0; k < tail; k++) {
                 const fIdx = queue[k];
-                if (fo[fIdx] !== playerId) {
+                if (fo[fIdx] !== playerId && !falloutArr[fIdx]) {
                     compFacesBuf[bufPos++] = fIdx;
                     newlyOwned++;
                 }
@@ -476,6 +480,7 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
             if (newlyOwned > 0) {
                 compStarts[numComps] = start;
                 compSizes[numComps] = newlyOwned;
+                compPhysSizes[numComps] = tail;
                 compOrder[numComps] = numComps;
                 numComps++;
             }
@@ -484,9 +489,9 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
 
     for (let i = 1; i < numComps; i++) {
         const key = compOrder[i];
-        const ks = compSizes[key];
+        const ks = compPhysSizes[key];
         let j = i - 1;
-        while (j >= 0 && compSizes[compOrder[j]] > ks) {
+        while (j >= 0 && compPhysSizes[compOrder[j]] > ks) {
             compOrder[j + 1] = compOrder[j];
             j--;
         }
@@ -502,7 +507,7 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
         for (let k = 0; k < len; k++) {
             const fIdx = compFacesBuf[start + k];
             const prev = fo[fIdx];
-            if (prev === playerId || graph.fallout.has(fIdx)) continue;
+            if (prev === playerId || falloutArr[fIdx]) continue;
 
             if (prev !== -1) sc[prev]--;
             sc[playerId]++;
@@ -548,7 +553,7 @@ function applyRolloutMove(graph, vo, fo, mb, sc, playerId, v, winThreshold, scra
  * Pick the smartest full-board takeover when 0 empty vertices remain.
  * Never returns -1 if any stealable vertex exists (strict model legality).
  */
-function pickFullBoardTakeover(graph, vo, fo, mb, scores, playerId, movesRemaining, winThreshold, allStealable, scratch, rng) {
+function pickFullBoardTakeover(graph, vo, fo, mb, scores, playerId, movesRemaining, winThreshold, allStealable, scratch, rng, falloutArr, silosArr) {
     // If >= 2 moves left, check for immediate steal-and-capture (preferring win / multi-tile)
     if (movesRemaining >= 2) {
         let bestV = -1;
@@ -556,7 +561,7 @@ function pickFullBoardTakeover(graph, vo, fo, mb, scores, playerId, movesRemaini
         for (let i = 0; i < allStealable.length; i++) {
             const v = allStealable[i];
             if (countNbrOwnerArr(graph, v, playerId, vo) < 2) continue;
-            const res = probeCapture(graph, vo, fo, mb, scores, playerId, [v], winThreshold, scratch);
+            const res = probeCapture(graph, vo, fo, mb, scores, playerId, [v], winThreshold, scratch, falloutArr, silosArr);
             if (res.captured > 0) {
                 const ev = scoreCaptureEV(graph, res, playerId, fo, scores, winThreshold);
                 if (ev > bestEV) {
@@ -587,7 +592,7 @@ function pickFullBoardTakeover(graph, vo, fo, mb, scores, playerId, movesRemaini
         const adj = graph.vertexToFaces[v];
         for (let k = 0; k < adj.length; k++) {
             const f = adj[k];
-            if (fo[f] !== -1) continue;
+            if (fo[f] !== -1 || falloutArr[f]) continue;
             const fvs = graph.faceVertices[f];
             let mc = 0, oc = 0;
             for (let m = 0; m < fvs.length; m++) {
@@ -606,12 +611,148 @@ function pickFullBoardTakeover(graph, vo, fo, mb, scores, playerId, movesRemaini
 }
 
 /**
+ * Evaluate tactical nuke and torpedo launches using exact board state and
+ * threat context. Returns a launch action or null if no launch is worthwhile.
+ */
+function pickTacticalStrike(context, graph, vo, fo, mb, sc, playerId, remMoves, winThreshold, falloutCount, falloutArr, silosArr, fullBoard, urgentOppWin, bigThreatFaces, scratch) {
+    const { silos, players } = context;
+    if (!silos) return null;
+    const fc = graph.faceCount;
+    const playerCount = Math.max(2, players.length || sc.length || 2);
+    const valPuck = v => vo[v] === -1 ? 0 : (vo[v] === playerId ? -1.6 : 1);
+
+    let best = null;
+    let bestValue = fullBoard ? 0 : 2.5;
+
+    // 1. Loaded Silo (Nuke) evaluation
+    let source = -1;
+    for (const f of silos) {
+        if (f >= 0 && f < fc && fo[f] === playerId) {
+            source = f;
+            break;
+        }
+    }
+    if (source !== -1) {
+        const nextGoal = Math.floor((fc - falloutCount - 1) / playerCount) + 1;
+        for (let f = 0; f < fc; f++) {
+            const owner = fo[f];
+            if (owner === playerId || falloutArr[f]) continue;
+            // Never lower the goal if doing so immediately hands a rival the win
+            let rivalWins = false;
+            for (let p = 0; p < playerCount; p++) {
+                if (p === playerId) continue;
+                const adjScore = sc[p] - (p === owner ? 1 : 0);
+                if (adjScore >= nextGoal) {
+                    rivalWins = true;
+                    break;
+                }
+            }
+            if (rivalWins) continue;
+
+            // Immediate win via goal reduction!
+            if (sc[playerId] >= nextGoal) {
+                return { type: 'nuke', source, target: f };
+            }
+
+            const territory = owner === -1 ? 0 : 3 + sc[owner] / fc + (silosArr[f] ? 5 : 0);
+            const fvs = graph.faceVertices[f];
+            let score = territory;
+            let enemyPucks = 0;
+            for (let k = 0; k < fvs.length; k++) {
+                const v = fvs[k];
+                score += valPuck(v);
+                if (vo[v] !== -1 && vo[v] !== playerId) enemyPucks++;
+            }
+
+            // Defensive bonus if nuking this tile breaks an opponent's giant/winning ring
+            if (bigThreatFaces && bigThreatFaces.has(f) && enemyPucks >= 2) {
+                score += urgentOppWin ? 10 : 3.5;
+            }
+
+            if (score > bestValue) {
+                bestValue = score;
+                best = { type: 'nuke', source, target: f };
+            }
+        }
+    }
+
+    // 2. Coastal Torpedo evaluation
+    const routes = torpedoRoutes(context, playerId);
+    if (routes.size > 0) {
+        for (const v of routes.keys()) {
+            if (vo[v] === playerId) continue;
+            const hits = torpedoHits(context, routes, v);
+            let score = 0;
+            let enemyHits = 0;
+            let hitsThreat = false;
+            for (let i = 0; i < hits.length; i++) {
+                const h = hits[i];
+                score += valPuck(h);
+                if (vo[h] !== -1 && vo[h] !== playerId) {
+                    enemyHits++;
+                    if (bigThreatFaces) {
+                        const adjF = graph.vertexToFaces[h];
+                        for (let k = 0; k < adjF.length; k++) {
+                            if (bigThreatFaces.has(adjF[k])) {
+                                hitsThreat = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (hitsThreat && enemyHits >= 1) {
+                score += urgentOppWin ? 8.5 : 2.5;
+            }
+
+            // Offensive bonus: does clearing these protected shoreline pucks unlock
+            // an immediate capture for us on this turn?
+            if (remMoves >= 1 && enemyHits >= 1 && score > -1.0) {
+                let canClose = false;
+                for (let i = 0; i < hits.length; i++) {
+                    const h = hits[i];
+                    if (vo[h] !== playerId && countNbrOwnerArr(graph, h, playerId, vo) >= 2) {
+                        canClose = true;
+                        break;
+                    }
+                }
+                if (canClose) {
+                    const voAfter = vo.slice();
+                    for (let i = 0; i < hits.length; i++) voAfter[hits[i]] = -1;
+                    let bestUnlock = 0;
+                    for (let i = 0; i < hits.length; i++) {
+                        const h = hits[i];
+                        if (countNbrOwnerArr(graph, h, playerId, voAfter) < 2) continue;
+                        const cap = probeCapture(graph, voAfter, fo, mb, sc, playerId, [h], winThreshold, scratch, falloutArr, silosArr);
+                        if (cap.won) {
+                            bestUnlock = 50;
+                            break;
+                        }
+                        if (cap.captured > 0) {
+                            const u = cap.captured * 1.4 + cap.stolen * 1.6 + (cap.stolenSilos || 0) * 4;
+                            if (u > bestUnlock) bestUnlock = u;
+                        }
+                    }
+                    score += bestUnlock;
+                }
+            }
+
+            if (score > bestValue) {
+                bestValue = score;
+                best = { type: 'torpedo', target: v };
+            }
+        }
+    }
+
+    return best;
+}
+
+/**
  * Synchronous entrant entry point: returns a legal vertex index (place or steal),
- * or -1 only if no legal move exists.
+ * a special action ({ type: 'nuke'|'torpedo', ... }), or -1 only when canPass permits.
  */
 export function chooseMove(context) {
-    const action = specialMove(context);
-    if (action) return action;
     const {
         connectivity,
         vertexOwners,
@@ -621,6 +762,11 @@ export function chooseMove(context) {
         movesRemaining = 1,
         players = [],
         scores = [],
+        fallout = null,
+        silos = null,
+        sightings = [],
+        turn = 1,
+        turnsSinceCapture = 0,
         rng: providedRng = null
     } = context || {};
 
@@ -631,9 +777,26 @@ export function chooseMove(context) {
     const scratch = getScratch(graph);
     const vc = graph.vertexCount;
     const fc = graph.faceCount;
+    const falloutArr = new Uint8Array(fc);
+    let falloutCount = 0;
+    if (fallout) {
+        for (const f of fallout) {
+            if (f >= 0 && f < fc && !falloutArr[f]) {
+                falloutArr[f] = 1;
+                falloutCount++;
+            }
+        }
+    }
+    const silosArr = new Uint8Array(fc);
+    if (silos) {
+        for (const f of silos) {
+            if (f >= 0 && f < fc) silosArr[f] = 1;
+        }
+    }
     const playerCount = Math.max(2, players.length || scores.length || 2);
-    const winThreshold = Math.floor((fc - graph.fallout.size) / playerCount) + 1;
+    const winThreshold = Math.floor((fc - falloutCount) / playerCount) + 1;
     const remMoves = Math.max(1, movesRemaining | 0);
+    const fullBoard = canPass(connectivity, vertexOwners, faceOwners, fallout || undefined);
 
     // Local read-only snapshot in typed arrays
     const vo = new Int8Array(vc).fill(-1);
@@ -675,9 +838,17 @@ export function chooseMove(context) {
         else if (!isProtectedArr(graph, v, o, fo)) allStealable.push(v);
     }
 
+    if (fullBoard) {
+        const strike = pickTacticalStrike(context, graph, vo, fo, mb, sc, playerId, remMoves, winThreshold, falloutCount, falloutArr, silosArr, true, false, null, scratch);
+        if (strike) return strike;
+        const v = closingMove(connectivity, vertexOwners, faceOwners, playerId, fallout || undefined);
+        return (v >= 0 && vo[v] !== -1 && remMoves < 2) ? -1 : v;
+    }
     if (allEmpty.length === 0 && allStealable.length === 0) return -1;
     if (allEmpty.length === 0) {
-        return pickFullBoardTakeover(graph, vo, fo, mb, sc, playerId, remMoves, winThreshold, allStealable, scratch, rng);
+        const strike = pickTacticalStrike(context, graph, vo, fo, mb, sc, playerId, remMoves, winThreshold, falloutCount, falloutArr, silosArr, true, false, null, scratch);
+        if (strike) return strike;
+        return pickFullBoardTakeover(graph, vo, fo, mb, sc, playerId, remMoves, winThreshold, allStealable, scratch, rng, falloutArr, silosArr);
     }
     if (allEmpty.length === 1 && allStealable.length === 0) return allEmpty[0];
 
@@ -694,7 +865,7 @@ export function chooseMove(context) {
     for (let i = 0; i < allEmpty.length; i++) {
         const v = allEmpty[i];
         if (countNbrOwnerArr(graph, v, playerId, vo) < 2) continue;
-        const res = probeCapture(graph, vo, fo, mb, sc, playerId, [v], winThreshold, scratch);
+        const res = probeCapture(graph, vo, fo, mb, sc, playerId, [v], winThreshold, scratch, falloutArr, silosArr);
         if (res.captured === 0) continue;
         if (res.won) return v;
 
@@ -719,6 +890,7 @@ export function chooseMove(context) {
     let bigSweepV = -1;
     let bigSweepScore = 0;
     const oppThreatSet = new Set();
+    const bigThreatFaces = new Set();
 
     for (let oppId = 0; oppId < playerCount; oppId++) {
         if (oppId === playerId) continue;
@@ -729,19 +901,23 @@ export function chooseMove(context) {
             const v = allEmpty[i];
             if (countNbrOwnerArr(graph, v, oppId, vo) >= 2) {
                 oppD2Empty.push(v);
-                const oppRes = probeCapture(graph, vo, fo, mb, sc, oppId, [v], winThreshold, scratch);
+                const oppRes = probeCapture(graph, vo, fo, mb, sc, oppId, [v], winThreshold, scratch, falloutArr, silosArr);
                 if (oppRes.captured === 0) continue;
                 oppThreatSet.add(v);
                 if (oppRes.won) {
                     urgentWinBlockV = v;
+                    for (let ci = 0; ci < oppRes.capturedList.length; ci++) bigThreatFaces.add(oppRes.capturedList[ci]);
                 }
                 let safeOppPents = 0;
                 for (let pi = 0; pi < oppRes.openedPentagons.length; pi++) {
                     const exp = countBombExposureArr(graph, oppRes.openedPentagons[pi], oppId, fo);
                     if (exp.ownAdj <= 1) safeOppPents++;
                 }
-                if (oppRes.captured >= 2 || oppRes.stolen >= 1 || safeOppPents >= 1) {
-                    const sw = oppRes.captured * 185 + oppRes.stolen * 270 + safeOppPents * 165;
+                if (oppRes.captured >= 2 || oppRes.stolen >= 1 || safeOppPents >= 1 || oppRes.stolenSilos >= 1) {
+                    const sw = oppRes.captured * 185 + oppRes.stolen * 270 + safeOppPents * 165 + oppRes.stolenSilos * 360;
+                    if (oppRes.captured >= 3 || oppRes.won) {
+                        for (let ci = 0; ci < oppRes.capturedList.length; ci++) bigThreatFaces.add(oppRes.capturedList[ci]);
+                    }
                     if (sw > bigSweepScore) {
                         bigSweepScore = sw;
                         bigSweepV = v;
@@ -759,17 +935,43 @@ export function chooseMove(context) {
 
             let hit2Move = false;
             if (dOpp >= 2) {
-                const bypass = probeCapture(graph, vo, fo, mb, sc, oppId, [v], winThreshold, scratch);
-                if (bypass.won || bypass.captured >= 3 || bypass.stolen >= 1) {
+                const bypass = probeCapture(graph, vo, fo, mb, sc, oppId, [v], winThreshold, scratch, falloutArr, silosArr);
+                if (bypass.won || bypass.captured >= 3 || bypass.stolen >= 1 || bypass.stolenSilos >= 1) {
                     hit2Move = true;
-                    const breaker = findRingWallBreaker(
-                        graph, vo, fo, mb, sc, oppId, [v],
-                        bypass.captured, bypass.capturedList, winThreshold, scratch
-                    );
-                    if (breaker !== -1) {
-                        const bs = (bypass.won ? 60000 : 0) + bypass.captured * 200 + bypass.stolen * 280;
-                        if (bs > ringBreakerScore) {
-                            ringBreakerScore = bs;
+                    for (let ci = 0; ci < bypass.capturedList.length; ci++) bigThreatFaces.add(bypass.capturedList[ci]);
+                    const bsBase = (bypass.won ? 60000 : 0) + bypass.captured * 200 + bypass.stolen * 280 + bypass.stolenSilos * 360;
+
+                    // First try to PERMANENTLY PROTECT our vulnerable blocker v by capturing
+                    // an adjacent tile in 1 move (ends giant-ring steal loops permanently!).
+                    let protectV = -1;
+                    const adjFaces = graph.vertexToFaces[v];
+                    for (let af = 0; af < adjFaces.length && protectV === -1; af++) {
+                        const fIdx = adjFaces[af];
+                        if (fo[fIdx] !== -1 || falloutArr[fIdx]) continue;
+                        const fvs = graph.faceVertices[fIdx];
+                        let gap = -1;
+                        let gaps = 0;
+                        for (let k = 0; k < fvs.length; k++) {
+                            if (vo[fvs[k]] !== playerId) {
+                                gap = fvs[k];
+                                gaps++;
+                            }
+                        }
+                        if (gaps === 1 && gap !== -1 && vo[gap] === -1 && !suicideSet.has(gap)) {
+                            protectV = gap;
+                        }
+                    }
+
+                    if (protectV !== -1 && bsBase + 500 > ringBreakerScore) {
+                        ringBreakerScore = bsBase + 500;
+                        ringBreakerV = protectV;
+                    } else {
+                        const breaker = findRingWallBreaker(
+                            graph, vo, fo, mb, sc, oppId, [v],
+                            bypass.captured, bypass.capturedList, winThreshold, scratch, falloutArr, silosArr
+                        );
+                        if (breaker !== -1 && bsBase > ringBreakerScore) {
+                            ringBreakerScore = bsBase;
                             ringBreakerV = breaker;
                         }
                     }
@@ -787,12 +989,13 @@ export function chooseMove(context) {
                     }
                 }
                 for (const e of gapSet) {
-                    const sim3 = probeCapture(graph, vo, fo, mb, sc, oppId, [v, e], winThreshold, scratch);
-                    if (sim3.won || sim3.captured >= 4) {
-                        const soloE = probeCapture(graph, vo, fo, mb, sc, oppId, [e], winThreshold, scratch).captured;
-                        if (!sim3.won && sim3.captured < soloE + 3) continue;
-                        const sw3 = (sim3.won ? 50000 : 0) + sim3.captured * 180 + sim3.stolen * 240;
+                    const sim3 = probeCapture(graph, vo, fo, mb, sc, oppId, [v, e], winThreshold, scratch, falloutArr, silosArr);
+                    if (sim3.won || sim3.captured >= 4 || sim3.stolenSilos >= 1) {
+                        const soloE = probeCapture(graph, vo, fo, mb, sc, oppId, [e], winThreshold, scratch, falloutArr, silosArr).captured;
+                        if (!sim3.won && sim3.stolenSilos === 0 && sim3.captured < soloE + 3) continue;
+                        const sw3 = (sim3.won ? 50000 : 0) + sim3.captured * 180 + sim3.stolen * 240 + sim3.stolenSilos * 360;
                         oppThreatSet.add(e);
+                        for (let ci = 0; ci < sim3.capturedList.length; ci++) bigThreatFaces.add(sim3.capturedList[ci]);
                         if (sw3 > bigSweepScore) {
                             bigSweepScore = sw3;
                             bigSweepV = e;
@@ -803,11 +1006,12 @@ export function chooseMove(context) {
         }
 
         // 2c. Opponent 2-move global hollow ring threat (>=3 tiles, land steal, or win)
-        const oppTwo = findBestTwoMoveLoop(graph, vo, fo, mb, sc, oppId, winThreshold, null, scratch, 110);
-        if (oppTwo && (oppTwo.res.won || oppTwo.res.captured >= 3 || oppTwo.res.stolen >= 1)) {
-            const sw2 = (oppTwo.res.won ? 42000 : 0) + oppTwo.res.captured * 175 + oppTwo.res.stolen * 255;
+        const oppTwo = findBestTwoMoveLoop(graph, vo, fo, mb, sc, oppId, winThreshold, null, scratch, falloutArr, silosArr, 110);
+        if (oppTwo && (oppTwo.res.won || oppTwo.res.captured >= 3 || oppTwo.res.stolen >= 1 || oppTwo.res.stolenSilos >= 1)) {
+            const sw2 = (oppTwo.res.won ? 42000 : 0) + oppTwo.res.captured * 175 + oppTwo.res.stolen * 255 + oppTwo.res.stolenSilos * 360;
             oppThreatSet.add(oppTwo.v1);
             oppThreatSet.add(oppTwo.v2);
+            for (let ci = 0; ci < oppTwo.res.capturedList.length; ci++) bigThreatFaces.add(oppTwo.res.capturedList[ci]);
             const a1 = countNbrOwnerArr(graph, oppTwo.v1, playerId, vo) * 2 + countNbrOwnerArr(graph, oppTwo.v1, oppId, vo);
             const a2 = countNbrOwnerArr(graph, oppTwo.v2, playerId, vo) * 2 + countNbrOwnerArr(graph, oppTwo.v2, oppId, vo);
             const cutV = a1 >= a2 ? oppTwo.v1 : oppTwo.v2;
@@ -817,6 +1021,15 @@ export function chooseMove(context) {
             }
         }
     }
+
+    // 2d. Tactical free special actions (Nuke / Torpedo): check before spending a move!
+    const urgentOppWin = urgentWinBlockV !== -1 || ringBreakerScore >= 60000 || bigSweepScore >= 40000;
+    const tacticalStrike = pickTacticalStrike(
+        context, graph, vo, fo, mb, sc, playerId, remMoves, winThreshold,
+        falloutCount, falloutArr, silosArr, false, urgentOppWin,
+        bigThreatFaces.size > 0 ? bigThreatFaces : null, scratch
+    );
+    if (tacticalStrike) return tacticalStrike;
 
     if (urgentWinBlockV !== -1) return urgentWinBlockV;
 
@@ -828,13 +1041,13 @@ export function chooseMove(context) {
         for (let i = 0; i < allStealable.length; i++) {
             const u = allStealable[i];
             if (countNbrOwnerArr(graph, u, playerId, vo) < 2) continue;
-            const res = probeCapture(graph, vo, fo, mb, sc, playerId, [u], winThreshold, scratch);
+            const res = probeCapture(graph, vo, fo, mb, sc, playerId, [u], winThreshold, scratch, falloutArr, silosArr);
             if (res.won) return u;
         }
     }
 
     const myTwo = remMoves >= 2
-        ? findBestTwoMoveLoop(graph, vo, fo, mb, sc, playerId, winThreshold, suicideSet, scratch, 130)
+        ? findBestTwoMoveLoop(graph, vo, fo, mb, sc, playerId, winThreshold, suicideSet, scratch, falloutArr, silosArr, 130)
         : null;
     if (myTwo && myTwo.res.won) {
         const a1 = countNbrOwnerArr(graph, myTwo.v1, playerId, vo);
@@ -843,15 +1056,20 @@ export function chooseMove(context) {
     }
 
     const myThree = remMoves >= 3
-        ? findBestThreeMoveLoop(graph, vo, fo, mb, sc, playerId, winThreshold, suicideSet, scratch, 90)
+        ? findBestThreeMoveLoop(graph, vo, fo, mb, sc, playerId, winThreshold, suicideSet, scratch, falloutArr, silosArr, 90)
         : null;
     if (myThree && myThree.res.won) {
         return myThree.v1;
     }
 
-    // Shatter opponent's ring wall if they can bypass our vulnerable blocker next turn
+    // Shatter opponent's ring wall (or protect our blocker) if they can bypass our vulnerable blocker next turn
     if (ringBreakerV !== -1 && (ringBreakerScore >= 60000 || (!bestImmRes || bestImmEV < ringBreakerScore * 0.92))) {
         return ringBreakerV;
+    }
+
+    // Block opponent's forced 2-move or 3-move WINNING loop before taking non-winning captures!
+    if (bigSweepV !== -1 && bigSweepScore >= 40000 && !suicideSet.has(bigSweepV)) {
+        return bigSweepV;
     }
 
     // Immediate safe multi-tile capture (>= 2 tiles or land steal)
@@ -886,7 +1104,7 @@ export function chooseMove(context) {
         for (let i = 0; i < allStealable.length; i++) {
             const u = allStealable[i];
             if (countNbrOwnerArr(graph, u, playerId, vo) < 2) continue;
-            const res = probeCapture(graph, vo, fo, mb, sc, playerId, [u], winThreshold, scratch);
+            const res = probeCapture(graph, vo, fo, mb, sc, playerId, [u], winThreshold, scratch, falloutArr, silosArr);
             if (res.captured === 0) continue;
             const isMulti = res.captured >= 2 || res.stolen >= 1;
             if (!isMulti && !tightBoard) continue;
@@ -913,6 +1131,59 @@ export function chooseMove(context) {
         return bestImmV;
     }
 
+    // 3b. Finishable submarine sighting hunt (after forced wins & urgent defense!)
+    if (sightings && sightings.length > 0) {
+        const likelySubs = new Set();
+        for (let i = 0; i < sightings.length; i++) {
+            const { face, turn: seen } = sightings[i];
+            if (turn === seen) likelySubs.add(face);
+            else if (turn === seen + 1) {
+                const fNbrs = graph.faceNeighbors[face];
+                for (let k = 0; k < fNbrs.length; k++) {
+                    const nb = fNbrs[k].neighbor;
+                    if (!graph.faceIsPentagon[nb] && !falloutArr[nb]) likelySubs.add(nb);
+                }
+            }
+        }
+        for (const f of likelySubs) {
+            if (fo[f] !== -1 || falloutArr[f]) continue;
+            const fvs = graph.faceVertices[f];
+            const gaps = [];
+            let allEmptyGaps = true;
+            for (let k = 0; k < fvs.length; k++) {
+                const v = fvs[k];
+                if (vo[v] !== playerId) {
+                    if (vo[v] !== -1 || suicideSet.has(v)) {
+                        allEmptyGaps = false;
+                        break;
+                    }
+                    gaps.push(v);
+                }
+            }
+            if (allEmptyGaps && gaps.length > 0 && gaps.length <= remMoves) {
+                return gaps[0];
+            }
+        }
+    }
+
+    // 3c. Stall-breaker (only when no urgent win/defense/capture exists)
+    const crowded = (vc - allEmpty.length) > vc * 0.6;
+    const stallLimit = Math.max(8, playerCount * 2) * (crowded ? 1 : 2);
+    if (turnsSinceCapture >= stallLimit) {
+        let bestEmpty = -1;
+        let bestSupport = -1;
+        for (let i = 0; i < allEmpty.length; i++) {
+            const v = allEmpty[i];
+            if (suicideSet.has(v)) continue;
+            const support = countNbrOwnerArr(graph, v, playerId, vo);
+            if (support >= bestSupport) {
+                bestSupport = support;
+                bestEmpty = v;
+            }
+        }
+        if (bestEmpty !== -1) return bestEmpty;
+    }
+
     // -------------------------------------------------------------------------
     // 4. OPENING ANCHOR (fast uncontested Turn 1-2 pentagon capture)
     // -------------------------------------------------------------------------
@@ -920,7 +1191,7 @@ export function chooseMove(context) {
         let openV = -1;
         let openBest = -Infinity;
         for (let f = 0; f < fc; f++) {
-            if (fo[f] !== -1) continue;
+            if (fo[f] !== -1 || falloutArr[f]) continue;
             const fvs = graph.faceVertices[f];
             let mc = 0, oc = 0;
             const free = [];
@@ -996,7 +1267,7 @@ export function chooseMove(context) {
         let myStartedTouch = 0;
         for (let k = 0; k < adjF.length; k++) {
             const fIdx = adjF[k];
-            if (fo[fIdx] !== -1) continue;
+            if (fo[fIdx] !== -1 || falloutArr[fIdx]) continue;
             const fvs = graph.faceVertices[fIdx];
             let mc = 0, oc = 0;
             for (let m = 0; m < fvs.length; m++) {
@@ -1087,7 +1358,7 @@ export function chooseMove(context) {
         const mbSim = mb.slice();
         const scSim = sc.slice();
 
-        const res0 = applyRolloutMove(graph, voSim, foSim, mbSim, scSim, playerId, cand, winThreshold, scratch, rng);
+        const res0 = applyRolloutMove(graph, voSim, foSim, mbSim, scSim, playerId, cand, winThreshold, scratch, rng, falloutArr);
         let reward = 0;
 
         if (res0.won) {
@@ -1162,7 +1433,7 @@ export function chooseMove(context) {
                     idx++;
                 }
 
-                const res = applyRolloutMove(graph, voSim, foSim, mbSim, scSim, cur, mv, winThreshold, scratch, rng);
+                const res = applyRolloutMove(graph, voSim, foSim, mbSim, scSim, cur, mv, winThreshold, scratch, rng, falloutArr);
                 lastMove = mv;
                 ml = Math.max(0, ml - 1 + res.bonus);
                 if (res.won) {
@@ -1178,7 +1449,7 @@ export function chooseMove(context) {
                     for (let pOff = 0; pOff < playerCount && !acted; pOff++) {
                         const p = (cur + pOff) % playerCount;
                         for (let f = 0; f < fc; f++) {
-                            if (foSim[f] !== -1) continue;
+                            if (foSim[f] !== -1 || falloutArr[f]) continue;
                             const fvs = graph.faceVertices[f];
                             let pCnt = 0;
                             let otherV = -1;
@@ -1189,7 +1460,7 @@ export function chooseMove(context) {
                             if (pCnt === fvs.length - 1 && otherV !== -1) {
                                 const oOwner = voSim[otherV];
                                 if (oOwner !== -1 && isProtectedArr(graph, otherV, oOwner, foSim)) continue;
-                                const res = applyRolloutMove(graph, voSim, foSim, mbSim, scSim, p, otherV, winThreshold, scratch, rng);
+                                const res = applyRolloutMove(graph, voSim, foSim, mbSim, scSim, p, otherV, winThreshold, scratch, rng, falloutArr);
                                 if (res.won) winner = p;
                                 cur = (p + 1) % playerCount;
                                 acted = true;

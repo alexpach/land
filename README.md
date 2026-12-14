@@ -1,4 +1,4 @@
-# Land 2.0.2
+# Land 2.0.3
 
 [Play Land](https://alexpach.github.io/land/) · [Game rules](GAMERULES.md) · [Build a bot](HOWTO-BUILD-AI-PLAYER.md) · [Tournaments](TOURNAMENT.md) · [Results](TOURNAMENT-RESULTS.md) · [Changes](CHANGES.md)
 
@@ -6,7 +6,7 @@ Land is a turn-based Three.js game for 2 to 8 human or computer players. Place p
 
 ## Start playing
 
-Choose a map, 1 to 6 moves per turn and a soundtrack. Add a human or a random AI, then tap a portrait to change the color, player type or AI level. Astra 6.3 is the default AI. The browser saves the lineup in a cookie for up to a year. Each AI is a local JavaScript strategy. No model service is needed to play.
+Choose a map, 1 to 6 moves per turn and a soundtrack. Add a human or a random AI, then tap a portrait to change the color, player type or AI level. Astra 6.3 is the default AI. Select Neon 4 for the new engine or Neon Old for the one used in 2.0.2. The browser saves the lineup in a cookie for up to a year. Each AI is a local JavaScript strategy. No model service is needed to play.
 
 - Drag to rotate, scroll or pinch to zoom, and switch between **MAP** and **GLOBE**. Use **MENU** to pause, read the rules or resume.
 - Spend one move to place a puck or remove a vulnerable rival puck. Form closed walls to claim territory, presents and any submarine inside. Enclosed interior pucks remain in play when hidden.
@@ -34,7 +34,7 @@ npm run preview
 
 ## Play and evaluate bots
 
-Choose **AI Tournament** for a browser round robin. The [strategy guide](AI_STRATEGY.md) describes the shared public snapshot and bot policies. Use the [author guide](HOWTO-BUILD-AI-PLAYER.md) to build a strategy, then see [tournament instructions](TOURNAMENT.md) to reproduce a comparison. Local CLI and dev-server recordings go under `logs/v2.0.2/`. Choose fresh records with `config.ruleset` equal to `coastal-torpedoes-v1`. Older 2.0.1 games may have different targeting rules.
+Choose **AI Tournament** for a browser round robin. The [strategy guide](AI_STRATEGY.md) describes the shared public snapshot and bot policies. Use the [author guide](HOWTO-BUILD-AI-PLAYER.md) to build a strategy, then see [tournament instructions](TOURNAMENT.md) to reproduce a comparison. Local CLI and dev-server recordings go under `logs/v2.0.3/`. Choose fresh records with `config.ruleset` equal to `coastal-torpedoes-v1`. Older 2.0.1 games may have different targeting rules.
 
 ## Title screen and music
 

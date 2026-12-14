@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { createSeededRng } from '../src/game/Random.js';
 import { DEFAULT_BOT_BUDGET_MS } from '../src/game/StrategyRegistry.js';
+import { buildRoundRobinSchedule } from '../src/game/TournamentEngine.js';
+
+// Each opponent pair gets five distinct seeds per map, played from both seats.
+export function fullLeague(entrants, baseSeed) {
+    assert.equal(entrants.length, 11, 'The 1,100-game league requires eleven entrants');
+    assert.equal(new Set(entrants).size, entrants.length);
+    return ['Small', 'Medium'].flatMap(mapSize => {
+        const schedule = buildRoundRobinSchedule({ entrants, mapSize, baseSeed, seedPairsPerMatchup: 5 });
+        return schedule.map(game => {
+            const seed = [baseSeed, mapSize, game.matchupIndex + 1, game.pairIndex + 1].join('-');
+            return { ...game, group: 'league', seed, label: 'league-' + seed + '-' + game.seatOrder };
+        });
+    });
+}
 
 // Each round pairs all ten bots once. Rotate nine seats around one fixed seat
 // so each block of nine rounds covers every possible matchup.

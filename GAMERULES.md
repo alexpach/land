@@ -1,4 +1,4 @@
-# The Game of Land 2.0.2
+# The Game of Land 2.0.3
 
 Surround tiles on a globe with your pucks. Each tile you own scores one point. The **Goal** on screen shows the score needed to win.
 

@@ -1,4 +1,55 @@
-# Land 2.0.2 bot results
+# Land 2.0.3 bot results
+
+## 1,100-game release league
+
+14 December 2026 · [Play Land](https://alexpach.github.io/land/) · [Published standings](https://alexpach.github.io/land/results/) · [Match scores (CSV)](public/results/land-203-neon.csv) · [Reproduce the schedule](TOURNAMENT.md#run-the-1100-game-league)
+
+**Astra 6.3 won with 183 points in 200 games.** Astra 6.2 finished second with 179. Mythos 5.2 held third with 120, just three points ahead of Neon 4.
+
+| Rank | Bot | Wins | Draws | Losses | Points | Small | Medium | First | Second | Mean tiles |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Astra 6.3 | 182 | 2 | 16 | 183 | 87.5 | 95.5 | 92.5 | 90.5 | 34.965 |
+| 2 | Astra 6.2 | 178 | 2 | 20 | 179 | 86.5 | 92.5 | 93 | 86 | 33.445 |
+| 3 | Mythos 5.2 | 118 | 4 | 78 | 120 | 51 | 69 | 62.5 | 57.5 | 20.735 |
+| 4 | Neon 4 | 114 | 6 | 80 | 117 | 62.5 | 54.5 | 66 | 51 | 22.665 |
+| 5 | Neon Old | 97 | 7 | 96 | 100.5 | 47.5 | 53 | 56 | 44.5 | 21.700 |
+| 6 | Hard | 82 | 9 | 109 | 86.5 | 43.5 | 43 | 54.5 | 32 | 20.520 |
+| 7 | Terra 6.1 | 73 | 10 | 117 | 78 | 43 | 35 | 40 | 38 | 21.740 |
+| 8 | Fable 5.2 | 69 | 8 | 123 | 73 | 42 | 31 | 46 | 27 | 18.410 |
+| 9 | Sonnet 5.5 | 68 | 7 | 125 | 71.5 | 38 | 33.5 | 39.5 | 32 | 18.940 |
+| 10 | Sol 6.2 | 50 | 8 | 142 | 54 | 28 | 26 | 32 | 22 | 19.495 |
+| 11 | Luna 6 | 34 | 7 | 159 | 37.5 | 20.5 | 17 | 23.5 | 14 | 18.715 |
+
+A win earns one point and a draw earns half. Mean territory breaks ties. Each map and each starting seat accounts for 100 games per bot. Astra 6.3 won 12 of 20 against Astra 6.2. They split Small 5–5, then 6.3 won seven of ten on Medium. Both earned 171 points in their other 180 games.
+
+### Neon 4 vs Neon Old
+
+Neon 4 finished fourth with 117 points. Neon Old, the engine called Neon 4 in version 2.0.2, finished fifth with 100.5. Small maps accounted for 15 of the 16.5 points between them. In their 20 games against each other, Neon 4 won 11, drew one and lost eight. It earned 6.5 points on Small to Neon Old’s 3.5. They split Medium 5–5.
+
+Against their nine other opponents, Neon 4 scored 105.5 points and Neon Old scored 92. The largest differences favored Neon 4 against Fable 5.2 (+4.5) and Mythos 5.2 (+4). Each engine faced the same opponents on different seeds. Each score is out of 20.
+
+| Opponent | Neon 4 | Neon Old | Difference |
+| --- | ---: | ---: | ---: |
+| Hard | 12 | 13 | -1 |
+| Astra 6.3 | 4.5 | 2 | +2.5 |
+| Sol 6.2 | 14.5 | 15 | -0.5 |
+| Astra 6.2 | 2.5 | 2.5 | 0 |
+| Fable 5.2 | 14 | 9.5 | +4.5 |
+| Terra 6.1 | 16 | 13.5 | +2.5 |
+| Luna 6 | 19 | 17 | +2 |
+| Mythos 5.2 | 7 | 3 | +4 |
+| Sonnet 5.5 | 16 | 16.5 | -0.5 |
+| **Total** | **105.5** | **92** | **+13.5** |
+
+### Schedule and checks
+
+Each pair of bots played five seeds on Small and five on Medium, swapping seats on each seed. With three moves per turn, the league finished with 35 draws and no illegal moves. One game reached the turn limit and was scored by territory. The starting player won 588 games and the second player won 477. The decision target was 100 ms.
+
+We checked all 550 seed pairs, verified the frozen strategies and reconstructed final territory from 385,533 logged events. The local archive is under `logs/v2.0.3/land-203-neon/`. The [previous tournament](#1000-game-league-with-the-two-move-search) used the same Astra strategies and a different schedule.
+
+## Land 2.0.2 results
+
+Earlier tables use the name Neon 4 for the engine now called Neon Old.
 
 ## 1,000-game league with the two-move search
 

@@ -1,10 +1,10 @@
-# AI play in Land 2.0.2
+# AI play in Land 2.0.3
 
 Live matches and tournaments use the same strategy dispatcher. Each strategy receives a public snapshot and returns one choice. The game validates the choice, resolves captures and rewards, and calls the strategy again if moves remain. A launch uses the loaded silo or one torpedo and leaves the move budget unchanged.
 
 ## Decisions shared by the installed bots
 
-The installed strategies share suggestions from [SpecialStrategy.js](src/game/SpecialStrategy.js). Each bot can prioritize or refine those suggestions through the same [move interface](HOWTO-BUILD-AI-PLAYER.md). A launch is a separate decision. Evaluate the position again after it resolves.
+The installed strategies can use suggestions from [SpecialStrategy.js](src/game/SpecialStrategy.js) or evaluate special moves themselves. Each bot has the same [move interface](HOWTO-BUILD-AI-PLAYER.md). A launch is a separate decision. Evaluate the position again after it resolves.
 
 - Weigh the loss of friendly pucks against enemy pucks removed. Value enemy land and especially a loaded silo when choosing a tile. Keep a shot if the available targets are weak. Check whether a lower goal would immediately hand another player the win.
 - Use the [shared present odds](src/game/Presents.js) for each unopened pentagon. A silo has a 35% chance, bonus moves 25%, a torpedo 15%, a penalty 15% and a bomb 10%. Weigh the bomb risk against nearby friendly and rival tiles. Only a silo transfers with land.
@@ -32,7 +32,8 @@ With at least two moves left, both Astras check up to four blocking pucks per se
 | [Sol 6.2](src/game/bots/sol-6-2-high.js) | Checks for shots that open a same-turn capture. After a stalled opening, looks for uncontested walls. |
 | [Terra 6.1](src/game/bots/terra-6-1-high.js) | Tests a small set of candidate turns against the fallout-adjusted goal. Discounts last-move steals that leave an empty corner. |
 | [Luna 6](src/game/bots/luna-6-high.js) | Values loaded silos and short enclosures. Reserves defensive steals for bigger threats or an immediate rival win. |
-| [Neon 4](src/game/bots/neon-4-high.js) | Checks forced captures and urgent blocks before sampling future play. |
+| [Neon 4](src/game/bots/neon-4-high.js) | Checks whether claiming a tile protects a vulnerable blocker, weighs shots against immediate threats and looks for reachable submarine sightings. |
+| [Neon Old](src/game/bots/neon-old.js) | The Neon 4 engine from 2.0.2. Checks forced captures and urgent blocks before sampling future play. |
 | [Fable 5.2](src/game/bots/fable-5-2-high.js) | Searches turn sequences and looks farther along an opposing wall for a vulnerable puck that breaks an enclosure. |
 | [Mythos 5.2](src/game/bots/mythos-5-2-high.js) | Evaluates next-turn threats and checks whether a vulnerable blocker can be protected before a large loop reopens. |
 | [Sonnet 5.5](src/game/bots/sonnet-5-5-high.js) | Compares turns with opposing replies and discounts steals that serve no identified enclosure plan. |
