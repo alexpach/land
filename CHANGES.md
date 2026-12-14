@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.3] - 2026-12-14
+- Choose Neon 4 for the new engine or Neon Old for the previous one. Saved Neon 4 seats use the new engine.
+- Neon 4 checks whether it can protect a blocking puck by claiming nearby land. It also considers submarine sightings and shots that open a capture.
+- Both engines competed in the 1,100-game league. Open AI Tournament to see the standings and download every score.
+
 ## [2.0.2] - 2026-12-13
 - The title globe stays centered on the setup panel when you rotate an iPhone or fold and unfold an iPhone Duo.
 - Player cards and the Add Human and Add AI buttons share a responsive grid. The music note stays beside its label.

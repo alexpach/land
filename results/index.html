@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Land 2.0.2 · Bot results</title>
+  <title>Land 2.0.3 · Bot results</title>
   <link href="../fonts/retro.css" rel="stylesheet">
   <style>
     * { box-sizing: border-box }
@@ -22,8 +22,8 @@
     tbody th, thead th.bot { text-align: left }
     thead { background: #303691; font-size: 14px }
     tbody tr:nth-child(even) { background: #1b2758 }
-    tbody tr:first-child { color: #ffdf68; background: #343384 }
-    td:last-child { font-weight: 800 }
+    table.standings tbody tr:first-child { color: #ffdf68; background: #343384 }
+    table.standings td:last-child { font-weight: 800 }
     td:first-child { opacity: .8 }
     .note { font-size: 14px; margin-top: 16px }
     summary { cursor: pointer; padding: 12px 0; font-weight: 700; color: #8fe6ff }
@@ -39,23 +39,24 @@
 </head>
 <body>
 <main>
-  <nav><a href="../">← Play Land</a><span>v2.0.2</span></nav>
+  <nav><a href="../">← Play Land</a><span>v2.0.3</span></nav>
   <h1>Bot results</h1>
-  <p>14 December 2026 · 1,000 games · 10 bots</p>
-  <p><strong>Astra 6.3 won the league with 186 wins in 200 games.</strong> Astra 6.2 finished second with 172 points. Mythos 5.2 took third with 119.</p>
-  <table aria-label="Land 2.0.2 standings">
+  <p>14 December 2026 · 1,100 games · 11 bots</p>
+  <p><strong>Astra 6.3 won with 183 points in 200 games.</strong> Astra 6.2 finished second with 179. Mythos 5.2 held third with 120, just three points ahead of Neon 4.</p>
+  <table class="standings" aria-label="Land 2.0.3 standings">
     <thead><tr><th scope="col">#</th><th scope="col" class="bot">Bot</th><th scope="col">Wins</th><th scope="col">Draws</th><th scope="col">Losses</th><th scope="col">Pts</th></tr></thead>
     <tbody>
-      <tr><td>1</td><th scope="row">Astra 6.3</th><td>186</td><td>0</td><td>14</td><td>186</td></tr>
-      <tr><td>2</td><th scope="row">Astra 6.2</th><td>172</td><td>0</td><td>28</td><td>172</td></tr>
-      <tr><td>3</td><th scope="row">Mythos 5.2</th><td>116</td><td>6</td><td>78</td><td>119</td></tr>
-      <tr><td>4</td><th scope="row">Neon 4</th><td>98</td><td>5</td><td>97</td><td>100.5</td></tr>
-      <tr><td>5</td><th scope="row">Fable 5.2</th><td>85</td><td>7</td><td>108</td><td>88.5</td></tr>
-      <tr><td>6</td><th scope="row">Hard</th><td>73</td><td>6</td><td>121</td><td>76</td></tr>
-      <tr><td>7</td><th scope="row">Sonnet 5.5</th><td>71</td><td>7</td><td>122</td><td>74.5</td></tr>
-      <tr><td>8</td><th scope="row">Sol 6.2</th><td>68</td><td>9</td><td>123</td><td>72.5</td></tr>
-      <tr><td>9</td><th scope="row">Terra 6.1</th><td>65</td><td>12</td><td>123</td><td>71</td></tr>
-      <tr><td>10</td><th scope="row">Luna 6</th><td>37</td><td>6</td><td>157</td><td>40</td></tr>
+      <tr><td>1</td><th scope="row">Astra 6.3</th><td>182</td><td>2</td><td>16</td><td>183</td></tr>
+      <tr><td>2</td><th scope="row">Astra 6.2</th><td>178</td><td>2</td><td>20</td><td>179</td></tr>
+      <tr><td>3</td><th scope="row">Mythos 5.2</th><td>118</td><td>4</td><td>78</td><td>120</td></tr>
+      <tr><td>4</td><th scope="row">Neon 4</th><td>114</td><td>6</td><td>80</td><td>117</td></tr>
+      <tr><td>5</td><th scope="row">Neon Old</th><td>97</td><td>7</td><td>96</td><td>100.5</td></tr>
+      <tr><td>6</td><th scope="row">Hard</th><td>82</td><td>9</td><td>109</td><td>86.5</td></tr>
+      <tr><td>7</td><th scope="row">Terra 6.1</th><td>73</td><td>10</td><td>117</td><td>78</td></tr>
+      <tr><td>8</td><th scope="row">Fable 5.2</th><td>69</td><td>8</td><td>123</td><td>73</td></tr>
+      <tr><td>9</td><th scope="row">Sonnet 5.5</th><td>68</td><td>7</td><td>125</td><td>71.5</td></tr>
+      <tr><td>10</td><th scope="row">Sol 6.2</th><td>50</td><td>8</td><td>142</td><td>54</td></tr>
+      <tr><td>11</td><th scope="row">Luna 6</th><td>34</td><td>7</td><td>159</td><td>37.5</td></tr>
     </tbody>
   </table>
   <p class="note">A win earns one point and a draw earns half. Mean territory breaks ties. Each bot played 100 games per map, starting 50 of them.</p>
@@ -65,31 +66,49 @@
     <table aria-label="Points by map and starting seat">
       <thead><tr><th scope="col" class="bot">Bot</th><th scope="col">Small</th><th scope="col">Medium</th><th scope="col">First</th><th scope="col">Second</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Astra 6.3</th><td>89</td><td>97</td><td>93</td><td>93</td></tr>
-        <tr><th scope="row">Astra 6.2</th><td>83</td><td>89</td><td>88</td><td>84</td></tr>
-        <tr><th scope="row">Mythos 5.2</th><td>48.5</td><td>70.5</td><td>63.5</td><td>55.5</td></tr>
-        <tr><th scope="row">Neon 4</th><td>46.5</td><td>54</td><td>48</td><td>52.5</td></tr>
-        <tr><th scope="row">Fable 5.2</th><td>50</td><td>38.5</td><td>44</td><td>44.5</td></tr>
-        <tr><th scope="row">Hard</th><td>37.5</td><td>38.5</td><td>42.5</td><td>33.5</td></tr>
-        <tr><th scope="row">Sonnet 5.5</th><td>45.5</td><td>29</td><td>38</td><td>36.5</td></tr>
-        <tr><th scope="row">Sol 6.2</th><td>39.5</td><td>33</td><td>38.5</td><td>34</td></tr>
-        <tr><th scope="row">Terra 6.1</th><td>40.5</td><td>30.5</td><td>38.5</td><td>32.5</td></tr>
-        <tr><th scope="row">Luna 6</th><td>20</td><td>20</td><td>21.5</td><td>18.5</td></tr>
+        <tr><th scope="row">Astra 6.3</th><td>87.5</td><td>95.5</td><td>92.5</td><td>90.5</td></tr>
+        <tr><th scope="row">Astra 6.2</th><td>86.5</td><td>92.5</td><td>93</td><td>86</td></tr>
+        <tr><th scope="row">Mythos 5.2</th><td>51</td><td>69</td><td>62.5</td><td>57.5</td></tr>
+        <tr><th scope="row">Neon 4</th><td>62.5</td><td>54.5</td><td>66</td><td>51</td></tr>
+        <tr><th scope="row">Neon Old</th><td>47.5</td><td>53</td><td>56</td><td>44.5</td></tr>
+        <tr><th scope="row">Hard</th><td>43.5</td><td>43</td><td>54.5</td><td>32</td></tr>
+        <tr><th scope="row">Terra 6.1</th><td>43</td><td>35</td><td>40</td><td>38</td></tr>
+        <tr><th scope="row">Fable 5.2</th><td>42</td><td>31</td><td>46</td><td>27</td></tr>
+        <tr><th scope="row">Sonnet 5.5</th><td>38</td><td>33.5</td><td>39.5</td><td>32</td></tr>
+        <tr><th scope="row">Sol 6.2</th><td>28</td><td>26</td><td>32</td><td>22</td></tr>
+        <tr><th scope="row">Luna 6</th><td>20.5</td><td>17</td><td>23.5</td><td>14</td></tr>
+      </tbody>
+    </table>
+  </details>
+  <h2>Neon 4 vs Neon Old</h2>
+  <p>Neon 4 finished fourth with 117 points. Neon Old, the engine called Neon 4 in version 2.0.2, finished fifth with 100.5. Small maps accounted for 15 of the 16.5 points between them.</p>
+  <p>In their 20 games against each other, Neon 4 won 11, drew one and lost eight. It earned 6.5 points on Small to Neon Old’s 3.5. They split Medium 5–5.</p>
+  <details>
+    <summary>Neon scores against each opponent</summary>
+    <p class="note">Against their nine other opponents, Neon 4 scored 105.5 points and Neon Old scored 92. The largest differences favored Neon 4 against Fable 5.2 (+4.5) and Mythos 5.2 (+4). Each engine faced the same opponents on different seeds. Each score is out of 20.</p>
+    <table aria-label="Neon points against common opponents">
+      <thead><tr><th scope="col" class="bot">Opponent</th><th scope="col">Neon 4</th><th scope="col">Neon Old</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Hard</th><td>12</td><td>13</td></tr>
+        <tr><th scope="row">Astra 6.3</th><td>4.5</td><td>2</td></tr>
+        <tr><th scope="row">Sol 6.2</th><td>14.5</td><td>15</td></tr>
+        <tr><th scope="row">Astra 6.2</th><td>2.5</td><td>2.5</td></tr>
+        <tr><th scope="row">Fable 5.2</th><td>14</td><td>9.5</td></tr>
+        <tr><th scope="row">Terra 6.1</th><td>16</td><td>13.5</td></tr>
+        <tr><th scope="row">Luna 6</th><td>19</td><td>17</td></tr>
+        <tr><th scope="row">Mythos 5.2</th><td>7</td><td>3</td></tr>
+        <tr><th scope="row">Sonnet 5.5</th><td>16</td><td>16.5</td></tr>
       </tbody>
     </table>
   </details>
   <h2>Astra head-to-head</h2>
-  <p>Astra 6.3 beat Astra 6.2 in 16 of their 22 games. It won 7 of 10 on Small and 9 of 12 on Medium.</p>
-  <h2>Did the two-move search help?</h2>
-  <p>We replayed all 200 of Astra 6.3’s games with its previous strategy, keeping the opponent, map, seed and starting seats the same. The new strategy earned 186 points, up from 182. It improved 11 outcomes, lost ground in 7 and matched the other 182.</p>
-  <p>Like Astra 6.2, Astra 6.3 now checks whether removing a blocking puck and replacing it on the same corner will close a loop. The share of steals that led to an immediate capture this way rose from 9.8% to 12.7%.</p>
-  <p>The previous strategy already scored 15.5 points against Astra 6.2 on these boards. The new one scored 16. Most of the four-point gain came against other bots.</p>
+  <p>Astra 6.3 won 12 of 20 against Astra 6.2. They split Small 5–5, then 6.3 won seven of ten on Medium. Both earned 171 points in their other 180 games.</p>
   <h2>How we played</h2>
-  <p class="note">Each of 500 new seeds was played twice with seats reversed. Each pair of bots played 22 or 24 games with three moves per turn. The league had 29 draws and no illegal moves. Four games reached the turn limit and were scored by territory. The 200 replays are separate from the standings.</p>
-  <p><a href="land-202-two-move.csv" download>Download league and replay scores (CSV)</a></p>
+  <p class="note">Each pair of bots played five seeds on Small and five on Medium, swapping seats on each seed. With three moves per turn, the league finished with 35 draws and no illegal moves. One game reached the turn limit and was scored by territory.</p>
+  <p><a href="land-203-neon.csv" download>Download all 1,100 match scores (CSV)</a></p>
   <footer>
     <a href="https://github.com/alexpach/land/blob/main/TOURNAMENT-RESULTS.md">Full results and history</a>
-    <a href="https://github.com/alexpach/land/blob/main/ASTRA-TRAINING.md">Astra training report</a>
+    <a href="https://github.com/alexpach/land/releases/tag/v2.0.3">Land 2.0.3 release</a>
   </footer>
 </main>
 </body>
