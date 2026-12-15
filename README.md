@@ -1,4 +1,6 @@
-# Land 2.0.3
+# Game of Land
+
+<img width="1232" height="799" alt="image" src="https://github.com/user-attachments/assets/2f4c00bf-47fd-4f89-8f08-2bb3124568ad" />
 
 [Play Land](https://alexpach.github.io/land/) · [Game rules](GAMERULES.md) · [Build a bot](HOWTO-BUILD-AI-PLAYER.md) · [Tournaments](TOURNAMENT.md) · [Results](TOURNAMENT-RESULTS.md) · [Changes](CHANGES.md)
 
