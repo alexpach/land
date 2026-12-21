@@ -26,6 +26,7 @@ import {
     getStrategy,
     getStrategyDisplayName
 } from './StrategyRegistry.js';
+import { computeEloRatings } from './EloRating.js';
 
 export const MAP_DETAILS = Object.freeze({
     Small: 1,
@@ -556,12 +557,19 @@ export function summarizeTournamentResults(entrants, matchEntries = []) {
         });
     }
 
-    const standings = Array.from(byId.values()).map(row => ({
-        ...row,
-        winRate: row.games > 0 ? row.wins / row.games : 0,
-        meanTerritory: row.games > 0 ? row.totalTerritory / row.games : 0,
-        meanMoveMs: row.totalMoves > 0 ? row.totalMoveMs / row.totalMoves : 0
-    })).sort((a, b) => {
+    const eloSummary = computeEloRatings(Array.from(byId.keys()), matches);
+
+    const standings = Array.from(byId.values()).map(row => {
+        const rating = eloSummary.ratingsById[row.id];
+        return {
+            ...row,
+            elo: rating ? rating.elo : null,
+            eloError: rating ? rating.eloError : null,
+            winRate: row.games > 0 ? row.wins / row.games : 0,
+            meanTerritory: row.games > 0 ? row.totalTerritory / row.games : 0,
+            meanMoveMs: row.totalMoves > 0 ? row.totalMoveMs / row.totalMoves : 0
+        };
+    }).sort((a, b) => {
         if (b.points !== a.points) return b.points - a.points;
         if (b.meanTerritory !== a.meanTerritory) return b.meanTerritory - a.meanTerritory;
         if (b.wins !== a.wins) return b.wins - a.wins;
@@ -573,6 +581,14 @@ export function summarizeTournamentResults(entrants, matchEntries = []) {
         standings,
         matches,
         headToHead,
+        elo: {
+            scale: eloSummary.scale,
+            model: eloSummary.model,
+            anchorId: eloSummary.anchorId,
+            anchorRating: eloSummary.anchorRating,
+            firstPlayerAdvantage: eloSummary.firstPlayerAdvantage,
+            firstPlayerAdvantageError: eloSummary.firstPlayerAdvantageError
+        },
         totals: {
             completedGames: matches.length,
             turnCappedGames: turnCappedTotal,

@@ -46,7 +46,7 @@ assert.deepEqual(a.entrants, b.entrants);
 assert.deepEqual(a.controls, b.controls);
 assert.deepEqual(a.games.map(g => g.spec), b.games.map(g => g.spec));
 for (const id of a.controls) assert.equal(a.hashes[id], b.hashes[id], 'Control changed: ' + id);
-for (const file of ['AIEngine', 'GameEngine', 'GameLogger', 'StrategyRegistry', 'TournamentEngine',
+for (const file of ['AIEngine', 'EloRating', 'GameEngine', 'GameLogger', 'StrategyRegistry', 'TournamentEngine',
     'Presents', 'Random', 'SpecialStrategy', 'World', '../geometry/GoldbergGeometry']) {
     const source = run => readFileSync(root(run) + '/src/game/' + file + '.js', 'utf8');
     assert.equal(source(first), source(second), 'Shared code changed: ' + file);
@@ -62,6 +62,9 @@ for (const group of ['league', 'validation']) {
         assert.equal(old.games, row.games);
         return { id: row.id, changed: a.hashes[row.id] !== b.hashes[row.id], games: row.games,
             before: old.points, after: row.points, delta: row.points - old.points,
+            eloBefore: old.elo != null ? Math.round(old.elo) : null,
+            eloAfter: row.elo != null ? Math.round(row.elo) : null,
+            eloDelta: old.elo != null && row.elo != null ? Math.round(row.elo - old.elo) : null,
             wins: row.wins, draws: row.draws, losses: row.losses };
     });
     rates[group] = { before: before.totals, after: after.totals, changes };
