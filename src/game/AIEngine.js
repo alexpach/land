@@ -612,7 +612,7 @@ function chooseEasyMove(graph, state) {
     }
 
     // Easy AI rarely spots full-board takeover chains
-    if (rng() < 0.4) {
+    if (state.canSteal !== false && rng() < 0.4) {
         return findCriticalTakeover(graph, vertexOwners, faceOwners, playerId, movesRemaining, false);
     }
     return -1;
@@ -732,6 +732,7 @@ function chooseMediumMove(graph, state) {
     for (let v = 0; v < graph.vertexCount; v++) {
         if (!vertexOwners.has(v)) return v;
     }
+    if (state.canSteal === false) return -1;
     return findCriticalTakeover(graph, vertexOwners, faceOwners, playerId, movesRemaining, true);
 }
 
@@ -895,7 +896,7 @@ function chooseHardMove(graph, state) {
     }
 
     // If opponent can bypass our vulnerable blocker next turn for a WIN or >=3-tile ring, shatter their wall!
-    if (ringBreakerStealV !== -1 && (ringBreakerScore >= 60000 || (!bestImmediateSim || bestImmediateScore < ringBreakerScore * 0.95))) {
+    if (state.canSteal !== false && ringBreakerStealV !== -1 && (ringBreakerScore >= 60000 || (!bestImmediateSim || bestImmediateScore < ringBreakerScore * 0.95))) {
         return ringBreakerStealV;
     }
 
@@ -932,7 +933,7 @@ function chooseHardMove(graph, state) {
     for (const o of vertexOwners.values()) if (o === playerId) myVertCount++;
     const tightBoard = playerCount <= 2 ? (fillRatio >= 0.85 || myLandCount === 0) : fillRatio >= 0.85;
 
-    if (movesRemaining >= 2) {
+    if (state.canSteal !== false && movesRemaining >= 2) {
         let bestStealV = -1;
         let bestStealScore = 0;
 
@@ -1019,6 +1020,7 @@ function chooseHardMove(graph, state) {
         for (let v = 0; v < graph.vertexCount; v++) {
             if (!vertexOwners.has(v)) return v;
         }
+        if (state.canSteal === false) return -1;
         return findCriticalTakeover(graph, vertexOwners, faceOwners, playerId, movesRemaining, true);
     }
 
@@ -1238,6 +1240,7 @@ export function chooseAIMove({
     playerId,
     difficulty = 'medium',
     movesRemaining = 1,
+    stealsRemaining = Infinity,
     players = [],
     scores = [],
     rng = null,
@@ -1252,6 +1255,7 @@ export function chooseAIMove({
         mysteryBoxData,
         playerId,
         movesRemaining: Math.max(1, movesRemaining),
+        canSteal: stealsRemaining > 0,
         players,
         scores,
         playerCount: players.length || scores.length || 2,

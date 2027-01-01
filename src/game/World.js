@@ -1,12 +1,17 @@
 import { buildBoardGraph } from './AIEngine.js';
-import { evaluateGameEnd, computeBlastArea, formatTileCoord, formatVertexCoord, rollMysteryBoxReward } from './GameEngine.js';
+import { evaluateGameEnd, formatTileCoord, formatVertexCoord } from './GameEngine.js';
+import { createShuffledFairDeck, countDeckRemaining, resolveFairPentagonReward } from './FairRules.js';
 
 // Live games and tournaments share this state. Only public fields cross the bot boundary.
 export function createWorld({ connectivity, vertexOwners, faceOwners, mysteryBoxData, players, scores,
     rng = Math.random, log = () => {} }) {
+    const pentagonDeck = createShuffledFairDeck(rng);
     const world = {
         connectivity, vertexOwners, faceOwners, mysteryBoxData, players, scores, rng, log,
-        silos: new Set(), fallout: new Set(), sightings: [], turn: 1, lastCaptureTurn: 1, submarines: []
+        silos: new Set(), fallout: new Set(), sightings: [], turn: 1, lastCaptureTurn: 1,
+        lastProgressTurn: 1, submarines: [],
+        pentagonDeck,
+        deckCounts: countDeckRemaining(pentagonDeck)
     };
     for (const player of players) player.torpedoes = 0;
     spawnFleet(world);
@@ -87,6 +92,7 @@ export function claimTile(w, playerId, f) {
     w.scores[playerId]++;
     w.faceOwners.set(f, playerId);
     w.lastCaptureTurn = w.turn;
+    w.lastProgressTurn = w.turn;
     const face = w.connectivity.faces[f];
     for (const v of face.indices) w.vertexOwners.set(v, playerId);
     const coord = formatTileCoord(w.connectivity, f);
@@ -100,15 +106,12 @@ export function claimTile(w, playerId, f) {
     const instanceId = w.mysteryBoxData.get(f);
     if (instanceId === undefined || instanceId === false) return { caught };
     w.mysteryBoxData.set(f, false);
-    const reward = rollMysteryBoxReward({ rng: w.rng });
-    let damage;
+    const card = w.pentagonDeck?.length ? w.pentagonDeck.pop() : 'BONUS';
+    w.deckCounts = countDeckRemaining(w.pentagonDeck);
+    const reward = resolveFairPentagonReward(card);
     if (reward.type === 'TORPEDO') actor.torpedoes++;
     if (reward.type === 'NUKE') w.silos.add(f);
-    if (reward.type === 'BOMB') {
-        const blast = computeBlastArea(w.connectivity, f, w.vertexOwners, w.faceOwners);
-        damage = applyDamage(w, actor, 'BOMB_TRIGGERED', f, blast.removedVertices, blast.unclaimedFaces, { coord });
-    }
-    return { caught, instanceId, reward, damage };
+    return { caught, instanceId, reward };
 }
 
 export function winningScore(w) {
@@ -200,6 +203,7 @@ export function resolveStrike(w, id, move) {
         const water = [];
         for (let step = routes.get(target); step; step = step.previous) water.push(step.face);
         actor.torpedoes--;
+        w.lastProgressTurn = w.turn;
         return applyDamage(w, actor, 'TORPEDO_STRIKE', target, pucks, [], {
             coord: formatVertexCoord(w.connectivity, target), victimId: w.vertexOwners.get(target), water: water.reverse()
         });
@@ -207,6 +211,7 @@ export function resolveStrike(w, id, move) {
     if (!legalStrike(w, id, move)) return null;
     const graph = buildBoardGraph(w.connectivity);
     w.silos.delete(source);
+    w.lastProgressTurn = w.turn;
     const prevOwner = w.faceOwners.get(target);
     const pucks = graph.faceVertices[target].filter(v => w.vertexOwners.has(v));
     const lost = prevOwner === undefined ? [] : [{ faceIdx: target, prevOwner }];

@@ -19,6 +19,13 @@ import {
     resolveTurnMaxMoves
 } from './GameEngine.js';
 import { createWorld, advanceFleet, claimTile, worldEnd, winningScore, resolveStrike } from './World.js';
+import {
+    FAIR_MAX_STEALS_PER_TURN,
+    FAIR_REPETITION_LIMIT,
+    computeBoardPositionKey,
+    resolveFairTurnMoves,
+    resolveFairNoProgressTurns
+} from './FairRules.js';
 import { GameLogger, GAME_VERSION, RULESET } from './GameLogger.js';
 import {
     DEFAULT_BOT_BUDGET_MS,
@@ -159,6 +166,8 @@ export function runSimulatedMatch({
         scores, rng: engineRng, log: logEvent });
 
     const maxTurns = Math.max(120, graph.vertexCount * 2);
+    const noProgressLimit = resolveFairNoProgressTurns(players.length);
+    const positionCounts = new Map();
     let isGameOver = false;
 
     try {
@@ -171,12 +180,33 @@ export function runSimulatedMatch({
                 advanceFleet(world);
             }
 
+            // Chess-style anti-stalemate draw rules: 3-fold board repetition or 18*N turns without capture/strike
+            const posKey = computeBoardPositionKey(connectivity, vertexOwners, faceOwners, world.fallout, world.silos, currentIdx);
+            const posCount = (positionCounts.get(posKey) || 0) + 1;
+            positionCounts.set(posKey, posCount);
+            if (posCount >= FAIR_REPETITION_LIMIT) {
+                isGameOver = true;
+                finalWinner = -1;
+                finalTies = players.map(p => p.id);
+                endReason = 'repetition';
+                break;
+            }
+            if (turn - (world.lastProgressTurn ?? 1) >= noProgressLimit) {
+                isGameOver = true;
+                finalWinner = -1;
+                finalTies = players.map(p => p.id);
+                endReason = 'no_progress';
+                break;
+            }
+
             let movesInTurn = 0;
-            const turnBudget = resolveTurnMaxMoves(movesPerTurn, player.nextTurnPenalty || 0);
+            let stealsInTurn = 0;
+            const turnBudget = resolveFairTurnMoves(movesPerTurn, player.nextTurnPenalty || 0, turn, players.length);
             let maxMovesInTurn = turnBudget.maxMoves;
             player.nextTurnPenalty = turnBudget.remainingPenalty;
 
             while (movesInTurn < maxMovesInTurn && !isGameOver) {
+                const stealsRemaining = Math.max(0, FAIR_MAX_STEALS_PER_TURN - stealsInTurn);
                 const dispatch = dispatchStrategyMove(player.strategyId, {
                     connectivity, world,
                     vertexOwners,
@@ -185,6 +215,9 @@ export function runSimulatedMatch({
                     playerId: player.id,
                     difficulty: player.strategyId,
                     movesRemaining: maxMovesInTurn - movesInTurn,
+                    stealsRemaining,
+                    turnsSinceProgress: Math.max(0, turn - (world.lastProgressTurn ?? 1)),
+                    fairRules: true,
                     players,
                     scores,
                     rng: playerRngs[player.id],
@@ -198,7 +231,7 @@ export function runSimulatedMatch({
                     const legalFallback = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, player.id);
                     if (legalFallback.emptyVertices.length > 0) {
                         v = legalFallback.emptyVertices[0];
-                    } else if (legalFallback.stealableVertices.length > 0) {
+                    } else if (stealsRemaining > 0 && legalFallback.stealableVertices.length > 0) {
                         v = legalFallback.stealableVertices[0];
                     } else {
                         v = -1;
@@ -235,10 +268,11 @@ export function runSimulatedMatch({
 
                 if (vertexOwners.has(v)) {
                     const ownerId = vertexOwners.get(v);
-                    if (ownerId !== player.id && !isPuckProtected(connectivity, v, ownerId, faceOwners)) {
+                    if (stealsInTurn < FAIR_MAX_STEALS_PER_TURN && ownerId !== player.id && !isPuckProtected(connectivity, v, ownerId, faceOwners)) {
                         vertexOwners.delete(v);
                         consecutiveNoMoveTurns = 0;
                         movesInTurn++;
+                        stealsInTurn++;
                         logEvent(player, 'TAKEOVER', v, { victimId: ownerId });
                     } else {
                         break;
@@ -301,14 +335,9 @@ export function runSimulatedMatch({
         }
 
         if (!isGameOver) {
-            let maxS = -1;
-            let ws = [];
-            scores.forEach((s, i) => {
-                if (s > maxS) { maxS = s; ws = [i]; }
-                else if (s === maxS) ws.push(i);
-            });
-            if (ws.length === 1) finalWinner = ws[0];
-            else finalTies = ws;
+            finalWinner = -1;
+            finalTies = players.map(p => p.id);
+            endReason = 'turn_cap';
         }
 
         logEvent(null, 'GAME_OVER', null, {

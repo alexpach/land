@@ -40,7 +40,7 @@ export function specialMove(ctx) {
     if (best) return best;
     if (full) {
         const v = closingMove(connectivity, vertexOwners, faceOwners, me, ctx.fallout);
-        return vertexOwners.has(v) && ctx.movesRemaining < 2 ? -1 : v;
+        return vertexOwners.has(v) && (ctx.movesRemaining < 2 || ctx.stealsRemaining === 0) ? -1 : v;
     }
 
     // Prefer a finishable sighting, then check the next turn's possible water.
@@ -76,7 +76,7 @@ export function specialMove(ctx) {
         let steal = -1;
         for (let v = 0; v < graph.vertexCount; v++) {
             const owner = vertexOwners.get(v);
-            if (owner !== undefined && (owner === me || ctx.movesRemaining < 2 || isVertexProtected(graph, v, owner, faceOwners))) continue;
+            if (owner !== undefined && (owner === me || ctx.movesRemaining < 2 || ctx.stealsRemaining === 0 || isVertexProtected(graph, v, owner, faceOwners))) continue;
             const support = graph.vertexNeighbors[v].filter(n => vertexOwners.get(n) === me).length;
             if (owner === undefined && support >= bestSupport) {
                 bestSupport = support;

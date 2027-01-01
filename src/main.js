@@ -28,6 +28,13 @@ import {
 import { createSeededRng } from './game/Random.js';
 import { createWorld, advanceFleet, claimTile, canLaunch, legalStrike, resolveStrike,
     torpedoRoutes, winningScore, worldEnd, periscopes } from './game/World.js';
+import {
+    FAIR_MAX_STEALS_PER_TURN,
+    FAIR_REPETITION_LIMIT,
+    computeBoardPositionKey,
+    resolveFairTurnMoves,
+    resolveFairNoProgressTurns
+} from './game/FairRules.js';
 import { oceanMaterial, atmosphere } from './ui/Ocean.js';
 import { buildLandscape, animateLaunch, flightPath, isInteriorPuck } from './ui/Landscape.js';
 import { bindGlobeInput } from './ui/GlobeInput.js';
@@ -546,6 +553,11 @@ function toggleVertexSelection(index, isFromAI = false) {
 
         // 2. Opponent Puck: Takeover?
         if (ownerId !== currentPlayer.id) {
+            if ((gameState.stealsInTurn || 0) >= FAIR_MAX_STEALS_PER_TURN) {
+                gameState.noMovesNotice = 'Max 1 steal per turn';
+                updateTurnUI();
+                return;
+            }
             const isProtected = engineIsPuckProtected(connectivity, index, ownerId, faceOwners);
 
             if (!isProtected) {
@@ -561,8 +573,9 @@ function toggleVertexSelection(index, isFromAI = false) {
                 // Only keep neutral hover puck visible if actively hovering in 3D view
                 setPuckScale(index, (!orteliusMap || !orteliusMap.visible) && hoveredVertex === index ? 1 : 0);
 
-                // Cost: 1 Move
+                // Cost: 1 Move (and uses this turn's 1 steal allowance)
                 gameState.movesInTurn++;
+                gameState.stealsInTurn = (gameState.stealsInTurn || 0) + 1;
 
                 console.log(`Player ${currentPlayer.name} removed Player ${gameState.players[ownerId].name}'s puck!`);
 
@@ -674,14 +687,29 @@ function switchTurn() {
 
     // Reset moves & advance to next player
     gameState.movesInTurn = 0;
+    gameState.stealsInTurn = 0;
     gameState.pucksPlacedInTurn.clear();
 
     // Next player
     gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.players.length;
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
 
-    // Apply any carried-over negative-move penalty from a previous turn
-    const turnBudget = resolveTurnMaxMoves(gameState.defaultMaxMovesPerTurn, currentPlayer.nextTurnPenalty || 0);
+    const hadScopes = periscopes(world).size > 0;
+    advanceFleet(world);
+    if (hadScopes || periscopes(world).size) landscape.updateScopes();
+
+    // Chess-style anti-stalemate draw rules: 3-fold repetition or 18*N no-progress turns
+    const connectivity = goldbergMesh.geometry.userData.connectivity;
+    const posKey = computeBoardPositionKey(connectivity, vertexOwners, faceOwners, world.fallout, world.silos, currentPlayer.id);
+    const posCount = (gameState.positionCounts.get(posKey) || 0) + 1;
+    gameState.positionCounts.set(posKey, posCount);
+    if (posCount >= FAIR_REPETITION_LIMIT || world.turn - (world.lastProgressTurn ?? 1) >= resolveFairNoProgressTurns(gameState.players.length)) {
+        gameOver(-1, gameState.players.map(p => p.id));
+        return;
+    }
+
+    // Balanced Turn-1 / opening-ramp move budget (plus any carried-over penalty)
+    const turnBudget = resolveFairTurnMoves(gameState.defaultMaxMovesPerTurn, currentPlayer.nextTurnPenalty || 0, world.turn, gameState.players.length);
     gameState.maxMovesPerTurn = turnBudget.maxMoves;
     currentPlayer.nextTurnPenalty = turnBudget.remainingPenalty;
 
@@ -689,12 +717,7 @@ function switchTurn() {
     gameLogger.incrementTurn();
     gameLogger.log(currentPlayer, 'TURN_START', null, turnBudget.appliedPenalty > 0 ? { penaltyApplied: -turnBudget.appliedPenalty } : {});
 
-    const connectivity = goldbergMesh.geometry.userData.connectivity;
     const valid = getPlayerValidMoves(connectivity, vertexOwners, faceOwners, currentPlayer.id);
-
-    const hadScopes = periscopes(world).size > 0;
-    advanceFleet(world);
-    if (hadScopes || periscopes(world).size) landscape.updateScopes();
     updateLogUI();
     const closed = canPass(connectivity, vertexOwners, faceOwners, world.fallout);
     const finish = closed ? closingMove(connectivity, vertexOwners, faceOwners, currentPlayer.id, world.fallout) : -1;
@@ -754,6 +777,9 @@ async function handleAITurn(player) {
             playerId: player.id,
             difficulty: player.difficulty,
             movesRemaining,
+            stealsRemaining: Math.max(0, FAIR_MAX_STEALS_PER_TURN - (gameState.stealsInTurn || 0)),
+            turnsSinceProgress: Math.max(0, world.turn - (world.lastProgressTurn ?? 1)),
+            fairRules: true,
             players: gameState.players,
             scores: gameState.scores
         });
@@ -1767,6 +1793,7 @@ function updateTurnUI() {
         ? 'Click a silo to launch' : '';
     const extraStatusHtml = `<div style="font-size:min(1em, 11px);color:#ffdb88">${escapeHtml(gameState.noMovesNotice || hint)}</div>`;
 
+    const dc = world.deckCounts || { NUKE: 0, TORPEDO: 0, BONUS: 0 };
     ui.innerHTML = `
         <div class="turn-info">
             <div>Turn: <span style="color:#${currentPlayer.color.getHexString()}">${escapeHtml(currentPlayer.name)}</span></div>
@@ -1774,6 +1801,7 @@ function updateTurnUI() {
             <div style="margin-top: 10px; color: #ffcc00;">Tiles left: ${tilesLeft}</div>
             ${extraStatusHtml}
             <div style="margin-top: 6px">Goal: ${winningScore(world)} tiles</div>
+            <div style="margin-top: 4px; font-size: min(1em, 11px); color: #9be8ff;">Deck: Silo ${dc.NUKE} • Torp ${dc.TORPEDO} • +1 ${dc.BONUS}</div>
         </div>
         <div class="player-scores">${scoresHtml}</div>
     `;
@@ -2273,16 +2301,19 @@ function initGame(players, movesPerTurn, musicUrl) {
     document.getElementById('impact-report').hidden = true;
     clearTimeout(impactTimer);
     const resolvedMoves = movesPerTurn || parseInt(document.getElementById('moves-per-turn').value) || 3;
+    const firstTurnMoves = resolveFairTurnMoves(resolvedMoves, 0, 1, players.length).maxMoves;
     // Initialize Game State
     gameState = {
         players: players,
         currentPlayerIndex: 0,
         botRngs: players.map(() => createSeededRng(String(Math.random()))),
         movesInTurn: 0,
-        maxMovesPerTurn: resolvedMoves,
+        stealsInTurn: 0,
+        maxMovesPerTurn: firstTurnMoves,
         defaultMaxMovesPerTurn: resolvedMoves,
         scores: new Array(players.length).fill(0),
         pucksPlacedInTurn: new Set(),
+        positionCounts: new Map(),
         animationDelay: 0,
         isInputLocked: players[0]?.type === 'ai',
         isGameOver: false,

@@ -56,7 +56,7 @@ describe('Land 2.0', () => {
     it('transfers the actual silo, respects ownership, and scars only the target forever', () => {
         const w = setup();
         const source = [...w.mysteryBoxData.keys()][0];
-        w.rng = () => .9;
+        w.pentagonDeck = ['NUKE'];
         claimTile(w, 0, source);
         expect(w.silos.has(source)).toBe(true);
         claimTile(w, 1, source);
@@ -135,7 +135,7 @@ describe('Land 2.0', () => {
         const w = setup();
         const f = [...w.mysteryBoxData.keys()][0];
         const fleet = structuredClone(w.submarines);
-        w.rng = () => .55;
+        w.pentagonDeck = ['TORPEDO'];
         w.players[0].torpedoes = 1;
         expect(claimTile(w, 0, f)).toMatchObject({ caught: false, reward: { type: 'TORPEDO', moveDelta: 0 } });
         expect(w.players[0].torpedoes).toBe(2);
@@ -253,7 +253,7 @@ describe('Land 2.0', () => {
     it('lets Astra 6.3 take a loaded silo before spending a shot on it', () => {
         const w = setup();
         const [source, target] = w.mysteryBoxData.keys();
-        w.rng = () => .9;
+        w.pentagonDeck = ['NUKE', 'NUKE'];
         claimTile(w, 0, source);
         claimTile(w, 1, target);
         // After earlier strikes, only two gaps remain around the rival silo.
@@ -300,7 +300,7 @@ describe('Land 2.0', () => {
                 const source = [...w.mysteryBoxData.keys()][0];
                 const target = w.connectivity.faces.findIndex(f => f.type === 'hexagon');
                 const choose = () => dispatchStrategyMove(id, { ...w, world: w, playerId: 0, movesRemaining: 2 });
-                w.rng = () => .85;
+                w.pentagonDeck = ['NUKE'];
                 claimTile(w, 0, source);
                 claimTile(w, 1, target);
                 expect(choose()).toMatchObject({ isLegal: true, move: { type: 'nuke', source, target } });
@@ -394,7 +394,7 @@ describe('Land 2.0', () => {
         const actions = r => r.events.map(({ turn, action, targetIndex, details }) => [turn, action, targetIndex, details]);
         expect(actions(first)).toEqual(actions(play()));
         expect(first.config.version).toBe(manifest.version);
-        expect(first.config.ruleset).toBe('coastal-torpedoes-v1');
+        expect(first.config.ruleset).toBe('balanced-deck-v1');
         const presents = first.events.filter(e => e.action === 'MYSTERY_BOX');
         expect(presents.some(e => e.details.result === 'TORPEDO')).toBe(true);
         expect(first.summary.silosBuiltByPlayer).toEqual(first.players.map(p =>

@@ -189,14 +189,17 @@ function isolatedTopology(board, id, fallout = new Set()) {
 
 function buildIsolatedBotContext(strategyId, context) {
     const { world, connectivity, playerId, movesRemaining = 1, budgetMs = DEFAULT_BOT_BUDGET_MS } = context;
-    return {
+    const isolated = {
         connectivity: isolatedTopology(connectivity, strategyId, world?.fallout),
         vertexOwners: new Map(context.vertexOwners),
         faceOwners: new Map(context.faceOwners),
         mysteryBoxData: context.mysteryBoxData ? new Map(context.mysteryBoxData) : null,
+        deckCounts: world?.deckCounts ? { ...world.deckCounts } : (context.deckCounts ? { ...context.deckCounts } : null),
         silos: new Set(world?.silos), fallout: new Set(world?.fallout),
         turn: world?.turn ?? 1,
         turnsSinceCapture: world ? world.turn - world.lastCaptureTurn : 0,
+        turnsSinceProgress: context.turnsSinceProgress ?? (world ? world.turn - (world.lastProgressTurn ?? world.lastCaptureTurn ?? 1) : 0),
+        fairRules: context.fairRules ?? true,
         sightings: structuredClone(world?.sightings ?? []),
         playerId, movesRemaining, budgetMs, difficulty: strategyId,
         players: (context.players ?? []).map(({ id, name, type, difficulty, lastPuckIndex = null, torpedoes = 0, nextTurnPenalty = 0 }) =>
@@ -204,6 +207,8 @@ function buildIsolatedBotContext(strategyId, context) {
         scores: [...(context.scores ?? [])],
         rng: context.rng ?? Math.random
     };
+    if (Number.isFinite(context.stealsRemaining)) isolated.stealsRemaining = context.stealsRemaining;
+    return isolated;
 }
 
 /**
@@ -242,7 +247,11 @@ export function dispatchStrategyMove(strategyId, context) {
     }
     const durationMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
 
-    const legal = !error && (typeof rawMove === 'object'
+    const stealBlocked = typeof rawMove === 'number' && rawMove >= 0 &&
+        Number.isFinite(context.stealsRemaining) && context.stealsRemaining <= 0 &&
+        context.vertexOwners?.has(rawMove) && context.vertexOwners.get(rawMove) !== context.playerId;
+
+    const legal = !error && !stealBlocked && (typeof rawMove === 'object'
         ? Boolean(context.world) && legalStrike(context.world, context.playerId, rawMove)
         : isLegalMove(context.connectivity, context.vertexOwners, context.faceOwners, context.playerId, rawMove, context.world?.fallout));
 
@@ -276,6 +285,8 @@ export function chooseStrategyMove(strategyId, context) {
         context.playerId
     );
     if (valid.emptyVertices.length > 0) return valid.emptyVertices[0];
-    if (valid.stealableVertices.length > 0) return valid.stealableVertices[0];
+    if (!(Number.isFinite(context.stealsRemaining) && context.stealsRemaining <= 0) && valid.stealableVertices.length > 0) {
+        return valid.stealableVertices[0];
+    }
     return -1;
 }

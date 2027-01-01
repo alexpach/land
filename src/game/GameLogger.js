@@ -1,7 +1,7 @@
 import manifest from '../../package.json' with { type: 'json' };
 
 export const GAME_VERSION = manifest.version;
-export const RULESET = 'coastal-torpedoes-v1';
+export const RULESET = 'balanced-deck-v1';
 
 export class GameLogger {
     constructor() {
