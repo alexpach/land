@@ -5,7 +5,7 @@ import { buildRoundRobinSchedule } from '../src/game/TournamentEngine.js';
 
 // Each opponent pair gets five distinct seeds per map, played from both seats.
 export function fullLeague(entrants, baseSeed) {
-    assert.equal(entrants.length, 11, 'The 1,100-game league requires eleven entrants');
+    assert.ok(entrants.length >= 2, 'The full league requires at least two entrants');
     assert.equal(new Set(entrants).size, entrants.length);
     return ['Small', 'Medium'].flatMap(mapSize => {
         const schedule = buildRoundRobinSchedule({ entrants, mapSize, baseSeed, seedPairsPerMatchup: 5 });
