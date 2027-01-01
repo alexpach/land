@@ -7,9 +7,9 @@ it('plays every matchup on five fresh seeds per map with both starting orders', 
     expect(ids).toEqual(expect.arrayContaining(['neon-4-high', 'neon-old']));
     const games = fullLeague(ids, 'test');
     expect(games).toEqual(fullLeague(ids, 'test'));
-    expect(games).toHaveLength(1100);
-    expect(new Set(games.map(g => g.label)).size).toBe(1100);
-    expect(new Set(games.map(g => g.seed)).size).toBe(550);
+    expect(games).toHaveLength(1320);
+    expect(new Set(games.map(g => g.label)).size).toBe(1320);
+    expect(new Set(games.map(g => g.seed)).size).toBe(660);
     for (const map of ['Small', 'Medium']) {
         for (const first of ids) {
             for (const second of ids) {

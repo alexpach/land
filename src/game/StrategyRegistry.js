@@ -31,7 +31,8 @@ export const BAKEOFF_ENTRANTS = Object.freeze([
     { id: 'terra-6-1-high', name: 'Terra 6.1', shortName: 'TER', modulePath: './bots/terra-6-1-high.js', kind: 'model' },
     { id: 'luna-6-high', name: 'Luna 6', shortName: 'LUNA', modulePath: './bots/luna-6-high.js', kind: 'model' },
     { id: 'mythos-5-2-high', name: 'Mythos 5.2', shortName: 'MYTH', modulePath: './bots/mythos-5-2-high.js', kind: 'model' },
-    { id: 'sonnet-5-5-high', name: 'Sonnet 5.5', shortName: 'SONN', modulePath: './bots/sonnet-5-5-high.js', kind: 'model' }
+    { id: 'sonnet-5-5-high', name: 'Sonnet 5.5', shortName: 'SONN', modulePath: './bots/sonnet-5-5-high.js', kind: 'model' },
+    { id: 'landzero-nano', name: 'LandZero Nano', shortName: 'LZN', modulePath: './bots/landzero-nano.js', kind: 'model' }
 ]);
 
 const entrantMetaById = new Map(BAKEOFF_ENTRANTS.map(e => [e.id, e]));
