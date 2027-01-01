@@ -213,15 +213,23 @@ function runRoundRobinCli(opts) {
     const summary = summarizeTournamentResults(entrants, completed);
     console.log('\n=== TOURNAMENT RANKINGS ===');
     summary.standings.forEach((row, idx) => {
+        const eloStr = typeof row.elo === 'number'
+            ? `${String(Math.round(row.elo)).padStart(4)} (±${String(Math.round(row.eloError ?? 0)).padStart(3)})`
+            : '   -       ';
         console.log(
-            `  #${idx + 1} ${row.name.padEnd(18)} | W-D-L=${row.wins}-${row.draws}-${row.losses} ` +
+            `  #${idx + 1} ${row.name.padEnd(18)} | Elo=${eloStr} | W-D-L=${row.wins}-${row.draws}-${row.losses} ` +
             `| pts=${row.points.toFixed(1)} (${(row.winRate * 100).toFixed(1)}%) ` +
             `| meanLand=${row.meanTerritory.toFixed(2)} | meanMove=${row.meanMoveMs.toFixed(2)}ms ` +
             `| turnCap=${row.turnCappedGames}${row.illegalMoves > 0 ? ` | illegal=${row.illegalMoves}` : ''}`
         );
     });
+    const anchorInfo = summary.elo?.anchorId
+        ? `${getStrategyDisplayName(summary.elo.anchorId)}=${summary.elo.anchorRating}`
+        : `mean=${summary.elo?.anchorRating ?? 1500}`;
+    const advVal = summary.elo?.firstPlayerAdvantage ?? 0;
+    const advInfo = `${advVal >= 0 ? '+' : ''}${advVal.toFixed(1)} Elo`;
     console.log(
-        `\nTotal games: ${summary.totals.completedGames} | Draws: ${summary.totals.draws} | Turn-capped: ${summary.totals.turnCappedGames}\n`
+        `\nTotal games: ${summary.totals.completedGames} | Draws: ${summary.totals.draws} | Turn-capped: ${summary.totals.turnCappedGames} | Elo anchor: ${anchorInfo} | First-seat edge: ${advInfo}\n`
     );
 }
 

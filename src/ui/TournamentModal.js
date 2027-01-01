@@ -270,6 +270,16 @@ export class TournamentModal {
                 font-size: 10px;
                 margin-left: 4px;
             }
+            .tourn-elo-err {
+                color: #8f9bb3;
+                font-size: 10px;
+                margin-left: 3px;
+            }
+            .tourn-elo-note {
+                color: #8f9bb3;
+                font-size: 11px;
+                margin-top: 8px;
+            }
             .tourn-empty {
                 color: #8f9bb3;
                 font-size: 12px;
@@ -477,6 +487,9 @@ export class TournamentModal {
 
         const standingRows = summary.standings.map((row, idx) => {
             const winPct = (row.winRate * 100).toFixed(1);
+            const eloCell = typeof row.elo === 'number'
+                ? `${Math.round(row.elo)}${typeof row.eloError === 'number' ? `<span class="tourn-elo-err">&plusmn;${Math.round(row.eloError)}</span>` : ''}`
+                : '&mdash;';
             const capCell = row.turnCappedGames > 0
                 ? `<span class="tourn-badge-cap">${row.turnCappedGames}</span>`
                 : '0';
@@ -487,6 +500,7 @@ export class TournamentModal {
                 <tr>
                     <td>${idx + 1}</td>
                     <td><strong>${escapeHtml(row.name)}</strong>${illegalTag}</td>
+                    <td>${eloCell}</td>
                     <td>${row.wins}-${row.draws}-${row.losses}</td>
                     <td>${row.points.toFixed(1)}</td>
                     <td>${winPct}%</td>
@@ -497,12 +511,24 @@ export class TournamentModal {
             `;
         }).join('');
 
+        const eloMeta = summary.elo;
+        let eloNote = '';
+        if (eloMeta && summary.totals?.completedGames > 0) {
+            const anchorLabel = eloMeta.anchorId
+                ? `${getStrategyDisplayName(eloMeta.anchorId)} = ${eloMeta.anchorRating}`
+                : `Field mean = ${eloMeta.anchorRating}`;
+            const adv = eloMeta.firstPlayerAdvantage ?? 0;
+            const advSign = adv >= 0 ? '+' : '';
+            eloNote = `<div class="tourn-elo-note">Chess-scale Elo (${escapeHtml(anchorLabel)}; +100 &approx; 64%, +200 &approx; 76%, +400 &approx; 91% expected score; first-seat edge ${advSign}${adv.toFixed(1)} Elo; &plusmn; = 95% CI).</div>`;
+        }
+
         rankingsEl.innerHTML = `
             <table class="tourn-table">
                 <thead>
                     <tr>
                         <th>#</th>
                         <th>Entrant</th>
+                        <th title="Chess-style Bradley-Terry Elo (400-pt logistic scale: +100 ≈ 64%, +200 ≈ 76%, +400 ≈ 91%)">Elo</th>
                         <th>W-D-L</th>
                         <th>Pts</th>
                         <th>Win%</th>
@@ -513,6 +539,7 @@ export class TournamentModal {
                 </thead>
                 <tbody>${standingRows}</tbody>
             </table>
+            ${eloNote}
         `;
 
         if (!summary.matches || summary.matches.length === 0) {
