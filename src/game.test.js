@@ -762,7 +762,7 @@ describe('TournamentEngine', () => {
         });
 
         expect(res.aborted).toBe(false);
-        expect(res.config).toMatchObject({ version: manifest.version, ruleset: 'coastal-torpedoes-v1' });
+        expect(res.config).toMatchObject({ version: manifest.version, ruleset: 'balanced-deck-v1' });
         expect(res.matches.length).toBe(2);
         expect(res.standings.length).toBe(2);
         expect(phases).toContain('match_complete');
